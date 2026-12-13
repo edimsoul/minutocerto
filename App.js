@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, TouchableOpacity, ActivityIndicator, AppState, Alert } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -85,7 +85,6 @@ function Principal() {
   const [bloqueadoAdmin, setBloqueadoAdmin] = useState(false);
   const [motivo, setMotivo] = useState('bloqueado');
   const [verificando, setVerificando] = useState(false);
-  const avisouFimTeste = useRef(false);
 
   const [config, setConfig, configPronta] = useConfig();
   const [configAlarme, setConfigAlarme] = useState(ALARME_PADRAO);
@@ -152,19 +151,45 @@ function Principal() {
       setBloqueadoAdmin(false);
       await AsyncStorage.removeItem('@minutocerto_bloqueado');
       const teste = corpo && corpo.teste;
-      if (teste && !teste.liberado && teste.restantes <= 1 && !avisouFimTeste.current) {
-        avisouFimTeste.current = true;
-        const data = teste.venceEm ? new Date(teste.venceEm).toLocaleDateString('pt-BR') : '';
-        const passou = teste.venceEm && new Date(teste.venceEm).getTime() < Date.now();
-        const verbo = passou ? 'venceu em' : 'vence em';
-        const titulo = teste.fase === 'assinatura' ? 'Mensalidade perto de vencer' : 'Atenção: teste acabando!';
-        const texto = teste.fase === 'assinatura'
-          ? `Sua mensalidade ${verbo} ${data}. Pague antes do bloqueio para continuar usando o app sem interrupções.`
-          : `Seu teste grátis ${passou ? 'terminou' : 'termina'} em ${data}. Assine para continuar usando o app sem interrupções.`;
-        Alert.alert(titulo, texto, [
-          { text: 'Depois' },
-          { text: 'Pagar agora', onPress: () => setTela('assinatura') },
-        ]);
+      const diasVenc = teste?.diasVenc;
+      if (teste && !teste.liberado && [2, 1, 0, -1, -2].includes(diasVenc)) {
+        const chave = '@minutocerto_aviso_dia';
+        const ultimo = await AsyncStorage.getItem(chave).catch(() => null);
+        if (String(diasVenc) !== ultimo) {
+          const assinatura = teste.fase === 'assinatura';
+          const mapa = {
+            2: {
+              titulo: assinatura ? 'Mensalidade vence em 2 dias' : 'Teste acaba em 2 dias',
+              texto: assinatura
+                ? 'Seu plano vence em 2 dias. Deseja pagar logo?'
+                : 'Seu teste grátis acaba em 2 dias. Deseja assinar logo?',
+            },
+            1: {
+              titulo: assinatura ? 'Mensalidade vence em 1 dia' : 'Teste acaba em 1 dia',
+              texto: assinatura
+                ? 'Seu plano vence em 1 dia. Deseja pagar logo?'
+                : 'Seu teste grátis acaba em 1 dia. Deseja assinar logo?',
+            },
+            0: {
+              titulo: assinatura ? 'Mensalidade vence hoje' : 'Teste acaba hoje',
+              texto: 'Seu plano vence hoje e será bloqueado em 2 dias se não for pago.',
+            },
+            [-1]: {
+              titulo: 'Plano vencido há 1 dia',
+              texto: 'Seu plano está vencido há 1 dia e será bloqueado em 1 dia se não for pago.',
+            },
+            [-2]: {
+              titulo: 'Plano será bloqueado hoje',
+              texto: 'Seu plano está vencido há 2 dias e será bloqueado ainda hoje, após as 23h, se não for pago.',
+            },
+          };
+          const { titulo, texto } = mapa[diasVenc];
+          Alert.alert(titulo, texto, [
+            { text: 'Depois' },
+            { text: 'Pagar agora', onPress: () => setTela('assinatura') },
+          ]);
+          await AsyncStorage.setItem(chave, String(diasVenc)).catch(() => {});
+        }
       }
       return false;
     } catch (e) {

@@ -35,6 +35,8 @@ const gravarLock = async (v) => {
 
 export default function Login({ config, setConfig, onEntrar, onResetar }) {
   const primeiro = !config.senhaHash;
+  const [modo, setModo] = useState('entrar'); // 'entrar' ou 'cadastrar'
+  const cadastrando = primeiro && modo === 'cadastrar';
   const [usuario, setUsuario] = useState('');
   const [emailNovo, setEmailNovo] = useState('');
   const [senha, setSenha] = useState('');
@@ -79,6 +81,19 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
 
   const abrir = (url) => Linking.openURL(url).catch(() => Alert.alert('Não foi possível abrir o link', url));
 
+  const irPara = (novoModo) => {
+    setSenha(''); setSenha2(''); setAceito(false);
+    setModo(novoModo);
+  };
+
+  const alternarModo = () => {
+    if (carreg) return;
+    if (cadastrando) return irPara('entrar');
+    if (primeiro) return irPara('cadastrar');
+    // Já existe cadastro: criar outro por cima daria acesso aos dados de quem já usa o celular
+    Alert.alert('Este celular já tem cadastro', 'Entre com seu usuário e senha. Se esqueceu, toque em "Esqueci a senha".');
+  };
+
   const oferecerDigital = async () => {
     try {
       const recusou = (await SecureStore.getItemAsync('mc_bio_recusou')) === '1';
@@ -111,7 +126,7 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
 
   const entrar = async () => {
     if (carreg) return;
-    if (primeiro) {
+    if (cadastrando) {
       const em = normalizar(emailNovo);
       if (usuario.trim().length < 3) return Alert.alert('Usuário curto', 'Use pelo menos 3 letras.');
       if (!EMAIL_RE.test(em)) return Alert.alert('E-mail inválido', 'Digite um e-mail válido para poder recuperar a senha.');
@@ -126,6 +141,14 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
       setMsg(`Enviamos um código para ${mascarar(em)}. Confira também o spam.`);
       setVerCad(true);
       return;
+    }
+
+    if (primeiro) {
+      return Alert.alert(
+        'Nenhum cadastro neste celular',
+        'Cadastre-se para começar a usar.',
+        [{ text: 'Cancelar', style: 'cancel' }, { text: 'Cadastrar', onPress: () => irPara('cadastrar') }]
+      );
     }
 
     const lk = await lerLock();
@@ -229,7 +252,7 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
     Alert.alert(
       'Apagar tudo',
       'Isso apaga usuário, senha, Mercado Pago, brinquedos e histórico deste celular e a cópia deste aparelho na nuvem. É como reinstalar o app. Continuar?',
-      [{ text: 'Cancelar' }, { text: 'Apagar tudo', style: 'destructive', onPress: () => { setRec(false); setVerCad(false); onResetar(); } }]
+      [{ text: 'Cancelar' }, { text: 'Apagar tudo', style: 'destructive', onPress: () => { setRec(false); setVerCad(false); irPara('entrar'); onResetar(); } }]
     );
 
   const fecharCad = () => { setVerCad(false); setMsg(''); };
@@ -239,8 +262,6 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
     <View style={[s.tela, { overflow: 'hidden' }]}>
       <StatusBar style="dark" />
       <View pointerEvents="none" style={e.circuloVerde} />
-      <View pointerEvents="none" style={e.circuloAzul} />
-      <View pointerEvents="none" style={e.circuloTinta} />
 
       <ScrollView
         style={{ flex: 1 }}
@@ -249,10 +270,7 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
         showsVerticalScrollIndicator={false}
       >
         <Image source={LOGO} style={e.logo} resizeMode="contain" accessibilityLabel="Logo do MinutoCerto" />
-        <Text style={e.loginTitulo}>
-          Minuto<Text style={{ color: cor.verde }}>Certo</Text>
-        </Text>
-        <Text style={e.loginSub}>{primeiro ? 'Crie seu acesso para começar' : 'Entre para continuar'}</Text>
+        <Text style={e.loginSub}>{cadastrando ? 'Criar Conta' : 'Bem Vindo'}</Text>
         <View style={s.card}>
           <TextInput
             style={s.input}
@@ -264,7 +282,7 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
             onChangeText={setUsuario}
             accessibilityLabel="Usuário"
           />
-          {primeiro && (
+          {cadastrando && (
             <TextInput
               style={[s.input, { marginTop: 10 }]}
               placeholder="E-mail (para recuperar a senha)"
@@ -278,10 +296,10 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
             />
           )}
           <CampoSenha margemTopo={10} placeholder="Senha" placeholderTextColor={PH} value={senha} onChangeText={setSenha} />
-          {primeiro && (
+          {cadastrando && (
             <CampoSenha margemTopo={10} placeholder="Repita a senha" placeholderTextColor={PH} value={senha2} onChangeText={setSenha2} />
           )}
-          {primeiro && (
+          {cadastrando && (
             <View style={e.linhaAceite}>
               <TouchableOpacity
                 onPress={() => setAceito((v) => !v)}
@@ -310,7 +328,7 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
           >
             {carreg && !verCad && !rec
               ? <ActivityIndicator color={cor.branco} />
-              : <Text style={s.botaoGrandeTxt}>{primeiro ? 'Criar acesso' : 'Entrar'}</Text>}
+              : <Text style={s.botaoGrandeTxt}>{cadastrando ? 'Criar acesso' : 'Entrar'}</Text>}
           </TouchableOpacity>
           {!primeiro && bioOk && (
             <TouchableOpacity style={e.botaoDigital} onPress={entrarDigital}>
@@ -322,6 +340,9 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
         {!primeiro && (
           <TouchableOpacity onPress={abrirRec}><Text style={s.link}>Esqueci a senha</Text></TouchableOpacity>
         )}
+        <TouchableOpacity onPress={alternarModo} accessibilityRole="button">
+          <Text style={s.link}>{cadastrando ? 'Já tem conta, Entrar!' : 'Criar conta'}</Text>
+        </TouchableOpacity>
         <TouchableOpacity onPress={() => abrir(URL_PRIVACIDADE)}>
           <Text style={[s.link, { color: cor.suave, fontSize: 13 }]}>Privacidade e termos</Text>
         </TouchableOpacity>
@@ -430,13 +451,10 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
 }
 
 const e = StyleSheet.create({
-  loginTitulo: { fontSize: 36, fontWeight: '900', color: cor.tinta, textAlign: 'center' },
-  loginSub: { fontSize: 16, color: cor.suave, textAlign: 'center', marginBottom: 20, marginTop: 4 },
+  loginSub: { fontSize: 16, color: cor.suave, textAlign: 'center', marginBottom: 20 },
   versaoLogin: { textAlign: 'center', fontSize: 12, color: cor.suave, marginTop: 8 },
-  logo: { width: 120, height: 120, alignSelf: 'center', marginBottom: 14 },
+  logo: { width: 128, height: 128, alignSelf: 'center', marginBottom: 20 },
   circuloVerde: { position: 'absolute', top: -90, right: -70, width: 260, height: 260, borderRadius: 130, backgroundColor: 'rgba(27,138,90,0.14)' },
-  circuloAzul: { position: 'absolute', bottom: -110, left: -80, width: 300, height: 300, borderRadius: 150, backgroundColor: 'rgba(11,95,165,0.10)' },
-  circuloTinta: { position: 'absolute', bottom: 120, right: -60, width: 130, height: 130, borderRadius: 65, backgroundColor: 'rgba(16,33,46,0.06)' },
   botaoDigital: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 14, paddingVertical: 10 },
   botaoDigitalTxt: { color: cor.azul, fontWeight: '800', fontSize: 16, marginLeft: 8 },
   fundoModal: { flex: 1, backgroundColor: 'rgba(16,33,46,0.6)' },

@@ -2,7 +2,7 @@
   "expo": {
     "name": "MinutoCerto",
     "slug": "minutocerto",
-    "version": "1.0.3",
+    "version": "1.0.5",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
@@ -39,6 +39,15 @@
       "expo-secure-store",
       "expo-font",
       "expo-updates",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true
+          }
+        }
+      ],
       [
         "expo-notifications",
         {
