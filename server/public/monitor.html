@@ -383,7 +383,7 @@ const acessosDoDia = () => dados.acessos.filter((a) => noPeriodo(a.criado_em, 'h
 
 const K_ACESSO = ['criado_em', 'evento', 'usuario', 'device_id', 'versao', 'ip'];
 const K_PAG = ['criado_em', 'valor', 'metodo', 'status', 'device_id', 'descricao', 'brinquedo', 'item', 'titulo', 'nome'];
-const K_APARELHO = ['device_id', 'versao', 'atualizado_em', 'usuario', 'email', 'telefone', 'bloqueado', 'teste_vencido', 'dias_restantes', 'online', 'ultimo_uso', 'fase', 'vence_em', 'liberado', 'motivo_bloqueio', 'bloqueado_em', 'criado_em', 'teste_fim', 'pago_ate', 'dias_teste', 'dias_pago'];
+const K_APARELHO = ['device_id', 'versao', 'atualizado_em', 'usuario', 'email', 'telefone', 'bloqueado', 'teste_vencido', 'dias_restantes', 'online', 'ultimo_uso', 'fase', 'vence_em', 'liberado', 'motivo_bloqueio', 'bloqueado_em', 'criado_em', 'teste_fim', 'pago_ate', 'ultimo_pagamento_em', 'dias_teste', 'dias_pago'];
 
 function renderAcessos() {
   const r = dados.resumo || {};
@@ -608,7 +608,7 @@ function abrirCliente(a) {
   info.append(
     linhaInfo('Status', tag([`${situacao[0]} · ${tipo}`, situacao[1]])),
     linhaInfo('Cadastro', dataCurta(a.criado_em)),
-    linhaInfo('Último pagamento', 'Servidor ainda não envia'),
+    linhaInfo('Último pagamento', a.ultimo_pagamento_em === undefined ? 'Servidor ainda não envia' : a.ultimo_pagamento_em ? quando(a.ultimo_pagamento_em) : 'Nenhum pelo app'),
     linhaInfo('Vencimento', a.liberado ? 'Sem vencimento' : dataCurta(venc)),
     linhaInfo('Visto por último', quando(a.ultimo_uso)),
     linhaInfo('Observação', obs),

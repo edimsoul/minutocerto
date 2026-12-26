@@ -23,8 +23,8 @@ module.exports = ({ db, mp, rota, falha, exige, limite, cacheAp, testeDias }) =>
       .select('device_id').maybeSingle());
     if (!linha) return false;
     try {
-      const ap = exige(await db.from('aparelhos').select('pago_ate, criado_em').eq('device_id', linha.device_id).maybeSingle());
-      const fimTeste = ap?.criado_em ? new Date(ap.criado_em).getTime() + testeDias * DIA_MS : 0;
+      const ap = exige(await db.from('aparelhos').select('pago_ate, criado_em, teste_ate').eq('device_id', linha.device_id).maybeSingle());
+      const fimTeste = ap?.teste_ate ? new Date(ap.teste_ate).getTime() : ap?.criado_em ? new Date(ap.criado_em).getTime() + testeDias * DIA_MS : 0;
       const pagoAte = ap?.pago_ate ? new Date(ap.pago_ate).getTime() : 0;
       const base = Math.max(Date.now(), pagoAte, fimTeste);
       exige(await db.from('aparelhos')
@@ -46,8 +46,8 @@ module.exports = ({ db, mp, rota, falha, exige, limite, cacheAp, testeDias }) =>
       .select('device_id').maybeSingle());
     if (!linha) return false;
     try {
-      const ap = exige(await db.from('aparelhos').select('pago_ate, criado_em').eq('device_id', linha.device_id).maybeSingle());
-      const fimTeste = ap?.criado_em ? new Date(ap.criado_em).getTime() + testeDias * DIA_MS : 0;
+      const ap = exige(await db.from('aparelhos').select('pago_ate, criado_em, teste_ate').eq('device_id', linha.device_id).maybeSingle());
+      const fimTeste = ap?.teste_ate ? new Date(ap.teste_ate).getTime() : ap?.criado_em ? new Date(ap.criado_em).getTime() + testeDias * DIA_MS : 0;
       const pagoAte = ap?.pago_ate ? new Date(ap.pago_ate).getTime() : 0;
       const novo = pagoAte - DIAS * DIA_MS;
       let valor;

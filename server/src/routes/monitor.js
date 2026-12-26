@@ -193,6 +193,15 @@ router.get(`${API}/aparelhos`, ...protegido, rota(async (req, res) => {
     : [];
   const porId = new Map(aps.map((a) => [a.device_id, a]));
 
+  // mensalidades aprovadas e não devolvidas, da mais nova para a mais antiga
+  const mensalidades = ids.length
+    ? exige(await db.from('assinaturas').select('device_id, criado_em')
+      .in('device_id', ids).eq('aplicado', true).eq('status', 'approved').is('reembolsado_em', null)
+      .order('criado_em', { ascending: false }).limit(1000))
+    : [];
+  const ultimoPag = new Map();
+  for (const m of mensalidades) if (!ultimoPag.has(m.device_id)) ultimoPag.set(m.device_id, m.criado_em);
+
   res.json(sinc.map((item) => {
     const a = porId.get(item.device_id);
     const teste = a ? infoTeste(a) : null;
@@ -208,6 +217,7 @@ router.get(`${API}/aparelhos`, ...protegido, rota(async (req, res) => {
       criado_em: a?.criado_em || null,
       teste_fim: teste?.fimTeste || null,
       pago_ate: teste?.pagoAte || null,
+      ultimo_pagamento_em: ultimoPag.get(item.device_id) || null,
       dias_teste: diasAte(teste?.fimTeste),
       dias_pago: diasAte(teste?.pagoAte),
       online: !!a?.ultimo_uso && Date.now() - new Date(a.ultimo_uso).getTime() < 3 * 60000,

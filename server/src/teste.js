@@ -4,7 +4,8 @@ function infoTeste(a) {
   const liberado = !!a?.liberado;
   const agora = Date.now();
   const criado = a?.criado_em ? new Date(a.criado_em).getTime() : null;
-  const fimTeste = criado ? criado + TESTE_DIAS * DIA_MS : null;
+  // teste_ate (dias dados ou encerrados no painel) vale no lugar do prazo original
+  const fimTeste = a?.teste_ate ? new Date(a.teste_ate).getTime() : criado ? criado + TESTE_DIAS * DIA_MS : null;
   const pagoAte = a?.pago_ate ? new Date(a.pago_ate).getTime() : null;
   const vencimento = pagoAte || fimTeste;
   const limiteAcesso = pagoAte ? pagoAte + GRACA_DIAS * DIA_MS : fimTeste;
@@ -15,6 +16,8 @@ function infoTeste(a) {
     restantes,
     liberado,
     fase,
+    fimTeste: fimTeste ? new Date(fimTeste).toISOString() : null,
+    pagoAte: pagoAte ? new Date(pagoAte).toISOString() : null,
     venceEm: vencimento ? new Date(vencimento).toISOString() : null,
     // positivo = dias que faltam pra vencer; 0 = vence hoje; negativo = dias já vencido (dentro da graça)
     // usado pelo app pra escolher a mensagem certa (2, 1, 0, -1, -2)
