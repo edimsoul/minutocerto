@@ -563,6 +563,9 @@ async function executarAcao(a, acao) {
 async function carregarHistorico(a, box) {
   try {
     const h = await api(`/api/monitor/cliente/${a.device_id}/historico`);
+    const u = ordenar(h.filter((x) => x.acao === 'dar_pago'))[0];
+    const alvo = box.parentNode.querySelector('#dlg-ultima');
+    if (alvo) alvo.textContent = u ? `${quando(u.criado_em)} · ${u.dias} dia(s)` : 'Nenhuma no histórico';
     if (!h.length) { box.textContent = 'Nenhuma ação registrada.'; return; }
     box.replaceChildren(...h.map((x) => {
       const d = document.createElement('div');
@@ -574,6 +577,8 @@ async function carregarHistorico(a, box) {
     }));
   } catch (e) {
     box.textContent = 'Não foi possível carregar o histórico.';
+    const alvo = box.parentNode.querySelector('#dlg-ultima');
+    if (alvo) alvo.textContent = 'Não foi possível carregar';
   }
 }
 
@@ -594,7 +599,8 @@ function abrirCliente(a) {
     linhaInfo('Status', tag(statusCliente(a))),
     linhaInfo('Fase', tag(faseCliente(a))),
     linhaInfo('Teste', a.teste_fim ? `${diasTexto(a.dias_teste)} (até ${dataCurta(a.teste_fim)})` : '—'),
-    linhaInfo('Pagamento', a.pago_ate ? `${diasTexto(a.dias_pago)} (até ${dataCurta(a.pago_ate)})` : 'Sem pagamento'),
+    linhaInfo('Liberação paga', a.pago_ate ? `${diasTexto(a.dias_pago)} (até ${dataCurta(a.pago_ate)})` : 'Sem liberação paga'),
+    linhaInfo('Última liberação paga', Object.assign(document.createElement('span'), { id: 'dlg-ultima', textContent: 'Carregando…' })),
     linhaInfo('Cadastro', dataCurta(a.criado_em)),
     linhaInfo('Visto por último', quando(a.ultimo_uso)),
     linhaInfo('Motivo do bloqueio', motivoCliente(a)),
@@ -675,7 +681,7 @@ function renderClientes() {
     { t: 'Contato', c: 'desc', f: (a) => contatoCliente(a) },
     { t: 'Fase', f: (a) => tag(faseCliente(a)) },
     { t: 'Teste', f: (a) => celulaDias(a.dias_teste, a.teste_fim) },
-    { t: 'Pagamento', f: (a) => a.pago_ate ? celulaDias(a.dias_pago, a.pago_ate) : '—' },
+    { t: 'Liberação paga', f: (a) => a.pago_ate ? celulaDias(a.dias_pago, a.pago_ate) : '—' },
     { t: 'Status', f: (a) => tag(statusCliente(a)) },
     { t: 'Motivo', c: 'desc', f: (a) => motivoCliente(a) },
     { t: 'Ações', f: (a) => {
@@ -1122,57 +1128,6 @@ $('inicio').addEventListener('click', () => selecionar(null));
 document.querySelectorAll('img.logo').forEach((img) => { if (LOGO_SRC) img.src = LOGO_SRC; else img.onerror(); });
 montarEstrutura();
 if (token) iniciar();
-</script>
-<script>
-function ultimoPagamento(a) {
-  return ordenar(dados.pagamentos.filter((p) =>
-    p.status === 'approved' && p.device_id === a.device_id))[0];
-}
-
-function resumoPagamento(a) {
-  const p = ultimoPagamento(a);
-  const venc = a.fase === 'teste'
-    ? (a.teste_fim || a.vence_em)
-    : (a.pago_ate || a.vence_em);
-  return {
-    valor: p ? brl(p.valor) : 'Nenhum registrado',
-    data: p ? quando(p.criado_em) : '—',
-    venc: a.liberado ? 'Sem vencimento' : venc ? dataCurta(venc) : 'Sem data no servidor',
-  };
-}
-
-// Janela "Gerenciar"
-const abrirClienteOriginal = abrirCliente;
-abrirCliente = function (a) {
-  abrirClienteOriginal(a);
-  const info = document.querySelector('#dlg .info');
-  const r = resumoPagamento(a);
-  const trocar = ['Pagamento', 'Último pagamento', 'Data do pagamento', 'Vencimento'];
-  [...info.children].forEach((linha) => {
-    if (trocar.includes(linha.firstChild.textContent)) linha.remove();
-  });
-  const cadastro = [...info.children].find((l) => l.firstChild.textContent === 'Cadastro');
-  [
-    linhaInfo('Último pagamento', r.valor),
-    linhaInfo('Data do pagamento', r.data),
-    linhaInfo('Vencimento', r.venc),
-  ].forEach((linha) => info.insertBefore(linha, cadastro));
-};
-
-// Tabela "Clientes e planos"
-const tabelaOriginal = tabela;
-tabela = function (id, cols, rows) {
-  if (id === 'tb-clientes') {
-    const fora = ['Pagamento', 'Último pagamento', 'Data do pagamento', 'Vencimento'];
-    cols = cols.filter((c) => !fora.includes(c.t));
-    const posicao = cols.findIndex((c) => c.t === 'Status');
-    cols.splice(posicao, 0,
-      { t: 'Último pagamento', f: (a) => resumoPagamento(a).valor },
-      { t: 'Data do pagamento', f: (a) => resumoPagamento(a).data },
-      { t: 'Vencimento', f: (a) => resumoPagamento(a).venc });
-  }
-  tabelaOriginal(id, cols, rows);
-};
 </script>
 </body>
 </html>
