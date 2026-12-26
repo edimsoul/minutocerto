@@ -11,6 +11,7 @@ const doAparelho = [requerApp, requerAparelho];
 const jsonSync = express.json({ limit: '1mb' });
 
 const EVENTOS = ['abriu_app', 'login', 'logout', 'falha_login', 'reset_senha', 'aceite_termos'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PROIBIDO = /senha|salt|hash|token|cred/i;
 
 function limpar(v, prof = 0) {
@@ -27,6 +28,31 @@ function limpar(v, prof = 0) {
 module.exports = (grupoRouter) => {
   const router = express.Router();
   const ultimoHash = new Map(); // device_id -> hash do último sync gravado
+
+  // Mesmo e-mail em outro aparelho, ainda em teste: não ganha outros 15 dias de teste.
+  // O primeiro teste visto para aquele e-mail marca o limite; aparelhos novos com o
+  // mesmo e-mail ficam presos a essa mesma data (nunca é estendido por reinstalação).
+  async function controlarAbusoTeste(deviceId, dadosLimpos, teste) {
+    if (!teste || teste.fase !== 'teste' || !teste.fimTeste) return;
+    const email = String(dadosLimpos?.email || dadosLimpos?.config?.email || '').trim().toLowerCase();
+    if (!email || email.length > 200 || !EMAIL_RE.test(email)) return;
+    try {
+      const existente = exige(await db.from('emails_teste').select('device_id, teste_fim').eq('email', email).maybeSingle());
+      if (!existente) {
+        await db.from('emails_teste').insert({ email, device_id: deviceId, teste_fim: teste.fimTeste })
+          .then((r) => { if (r?.error && r.error.code !== '23505') console.error('[emails_teste]', r.error.message); }, () => {});
+        return;
+      }
+      if (existente.device_id === deviceId) return;
+      const limite = new Date(existente.teste_fim).getTime();
+      if (new Date(teste.fimTeste).getTime() > limite) {
+        exige(await db.from('aparelhos').update({ teste_ate: existente.teste_fim }).eq('device_id', deviceId));
+        cacheAp.delete(deviceId);
+      }
+    } catch (e) {
+      console.error('[controlarAbusoTeste]', e.message);
+    }
+  }
 
   router.post('/registrar', requerApp, limiteIp('registrar', 10, 3600e3), rota(async (req, res) => {
     const deviceId = req.body?.device_id;
@@ -64,6 +90,7 @@ module.exports = (grupoRouter) => {
     const { dados, versao } = req.body || {};
     if (!dados || typeof dados !== 'object' || Array.isArray(dados)) throw falha(400, 'Envie "dados" como objeto.');
     const limpo = limpar(dados);
+    await controlarAbusoTeste(req.deviceId, limpo, req.teste);
     const h = sha256(JSON.stringify(limpo));
     if (ultimoHash.get(req.deviceId) === h) return res.json({ ok: true, inalterado: true });
     exige(await db.from('sincronizacoes').upsert({
