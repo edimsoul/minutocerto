@@ -563,9 +563,15 @@ async function executarAcao(a, acao) {
 async function carregarHistorico(a, box) {
   try {
     const h = await api(`/api/monitor/cliente/${a.device_id}/historico`);
-    const u = ordenar(h.filter((x) => x.acao === 'dar_pago'))[0];
-    const alvo = box.parentNode.querySelector('#dlg-ultima');
-    if (alvo) alvo.textContent = u ? `${quando(u.criado_em)} · ${u.dias} dia(s)` : 'Nenhuma no histórico';
+    const u = ordenar(h)[0];
+    const obs = box.parentNode.querySelector('#dlg-obs');
+    if (obs && u) {
+      const partes = [ACOES_HIST[u.acao] || u.acao];
+      if (u.dias && (u.acao === 'dar_teste' || u.acao === 'dar_pago')) partes.push(u.dias + ' dia(s)');
+      if (u.motivo) partes.push('Motivo: ' + u.motivo);
+      partes.push(quando(u.criado_em));
+      obs.textContent = [obs.textContent, 'Última ação: ' + partes.join(' · ')].filter(Boolean).join(' | ');
+    }
     if (!h.length) { box.textContent = 'Nenhuma ação registrada.'; return; }
     box.replaceChildren(...h.map((x) => {
       const d = document.createElement('div');
@@ -577,8 +583,6 @@ async function carregarHistorico(a, box) {
     }));
   } catch (e) {
     box.textContent = 'Não foi possível carregar o histórico.';
-    const alvo = box.parentNode.querySelector('#dlg-ultima');
-    if (alvo) alvo.textContent = 'Não foi possível carregar';
   }
 }
 
@@ -595,17 +599,20 @@ function abrirCliente(a) {
 
   const info = document.createElement('div');
   info.className = 'info';
+  const situacao = a.bloqueado || a.teste_vencido ? ['Desativado', 'ruim'] : ['Ativado', 'ok'];
+  const tipo = a.liberado ? 'Liberado' : a.fase === 'assinatura' ? 'Pagando' : 'Teste';
+  const venc = a.fase === 'teste' ? (a.teste_fim || a.vence_em) : (a.pago_ate || a.vence_em);
+  const obs = document.createElement('span');
+  obs.id = 'dlg-obs';
+  obs.textContent = a.bloqueado || a.teste_vencido ? `Bloqueado: ${motivoCliente(a)}` : a.liberado ? 'Liberado sem limite' : '';
   info.append(
-    linhaInfo('Status', tag(statusCliente(a))),
-    linhaInfo('Fase', tag(faseCliente(a))),
-    linhaInfo('Teste', a.teste_fim ? `${diasTexto(a.dias_teste)} (até ${dataCurta(a.teste_fim)})` : '—'),
-    linhaInfo('Liberação paga', a.pago_ate ? `${diasTexto(a.dias_pago)} (até ${dataCurta(a.pago_ate)})` : 'Sem liberação paga'),
-    linhaInfo('Última liberação paga', Object.assign(document.createElement('span'), { id: 'dlg-ultima', textContent: 'Carregando…' })),
+    linhaInfo('Status', tag([`${situacao[0]} · ${tipo}`, situacao[1]])),
     linhaInfo('Cadastro', dataCurta(a.criado_em)),
+    linhaInfo('Último pagamento', 'Servidor ainda não envia'),
+    linhaInfo('Vencimento', a.liberado ? 'Sem vencimento' : dataCurta(venc)),
     linhaInfo('Visto por último', quando(a.ultimo_uso)),
-    linhaInfo('Motivo do bloqueio', motivoCliente(a)),
+    linhaInfo('Observação', obs),
   );
-  if (a.bloqueado && a.bloqueado_em) info.append(linhaInfo('Bloqueado em', quando(a.bloqueado_em)));
 
   const campos = document.createElement('div');
   campos.className = 'campos';
