@@ -1123,5 +1123,56 @@ document.querySelectorAll('img.logo').forEach((img) => { if (LOGO_SRC) img.src =
 montarEstrutura();
 if (token) iniciar();
 </script>
+<script>
+function ultimoPagamento(a) {
+  return ordenar(dados.pagamentos.filter((p) =>
+    p.status === 'approved' && p.device_id === a.device_id))[0];
+}
+
+function resumoPagamento(a) {
+  const p = ultimoPagamento(a);
+  const venc = a.fase === 'teste'
+    ? (a.teste_fim || a.vence_em)
+    : (a.pago_ate || a.vence_em);
+  return {
+    valor: p ? brl(p.valor) : 'Nenhum registrado',
+    data: p ? quando(p.criado_em) : '—',
+    venc: a.liberado ? 'Sem vencimento' : venc ? dataCurta(venc) : 'Sem data no servidor',
+  };
+}
+
+// Janela "Gerenciar"
+const abrirClienteOriginal = abrirCliente;
+abrirCliente = function (a) {
+  abrirClienteOriginal(a);
+  const info = document.querySelector('#dlg .info');
+  const r = resumoPagamento(a);
+  const trocar = ['Pagamento', 'Último pagamento', 'Data do pagamento', 'Vencimento'];
+  [...info.children].forEach((linha) => {
+    if (trocar.includes(linha.firstChild.textContent)) linha.remove();
+  });
+  const cadastro = [...info.children].find((l) => l.firstChild.textContent === 'Cadastro');
+  [
+    linhaInfo('Último pagamento', r.valor),
+    linhaInfo('Data do pagamento', r.data),
+    linhaInfo('Vencimento', r.venc),
+  ].forEach((linha) => info.insertBefore(linha, cadastro));
+};
+
+// Tabela "Clientes e planos"
+const tabelaOriginal = tabela;
+tabela = function (id, cols, rows) {
+  if (id === 'tb-clientes') {
+    const fora = ['Pagamento', 'Último pagamento', 'Data do pagamento', 'Vencimento'];
+    cols = cols.filter((c) => !fora.includes(c.t));
+    const posicao = cols.findIndex((c) => c.t === 'Status');
+    cols.splice(posicao, 0,
+      { t: 'Último pagamento', f: (a) => resumoPagamento(a).valor },
+      { t: 'Data do pagamento', f: (a) => resumoPagamento(a).data },
+      { t: 'Vencimento', f: (a) => resumoPagamento(a).venc });
+  }
+  tabelaOriginal(id, cols, rows);
+};
+</script>
 </body>
 </html>
