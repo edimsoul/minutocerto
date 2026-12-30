@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, AppState, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator, AppState, Alert, ScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { s } from './src/estilos';
 import { cor, VERSAO } from './src/tema';
-import { brl } from './src/util';
 import { apagarTudo } from './src/armazenamento';
 import { useConfig, CONFIG_PADRAO } from './src/sessao';
 import { useHistorico } from './src/historico';
@@ -27,8 +26,10 @@ import PulaPula from './src/pula/PulaPula';
 
 import Login from './src/telas/Login';
 import Menu from './src/telas/Menu';
+import BarraInferior from './src/componentes/BarraInferior';
 import Relatorio from './src/telas/Relatorio';
-import Ajuste from './src/telas/Ajuste';
+import ValorMinuto from './src/telas/ValorMinuto';
+import ConfigAlarme from './src/telas/ConfigAlarme';
 import MercadoPago from './src/telas/MercadoPago';
 import CobrancaAvulsa from './src/Cobranca/CobrancaAvulsa';
 import Acesso from './src/telas/Acesso';
@@ -41,9 +42,9 @@ import Privacidade from './src/telas/Privacidade';
 import RestaurarBackup from './src/componentes/RestaurarBackup';
 
 const TITULOS = {
-  cadastro: 'Cadastro de brinquedos', relatorio: 'Relatório',
-  valor: 'Ajuste', mp: 'Mercado Pago', acesso: 'Usuário e senha', backup: 'Backup na nuvem',
-  conectar: 'Conectar aparelho', feedback: 'Feedback', privacidade: 'Privacidade e dados', assinatura: 'Assinatura',
+  cadastro: 'Valores', relatorio: 'Relatório',
+  valor: 'Valores', alarme: 'Notificações', mp: 'Mercado Pago', acesso: 'Usuário e senha', backup: 'Backup na nuvem',
+  conectar: 'Conectar aparelho', feedback: 'Feedback', privacidade: 'Privacidade e dados', assinatura: 'Assinatura', menu: 'Ajustes',
 };
 
 const estaEmAndamento = (x) =>
@@ -78,7 +79,8 @@ function listarAlugueis(brinq, pula) {
 
 function Principal() {
   const [tela, setTela] = useState('inicio');
-  const [menu, setMenu] = useState(false);
+  const [acaoCentral, setAcaoCentral] = useState(false);
+  const [abaBrinq, setAbaBrinq] = useState('valores');
   const [logado, setLogado] = useState(false);
   const [restaurando, setRestaurando] = useState(false);
 
@@ -110,8 +112,8 @@ function Principal() {
   useLembreteAluguel(qtdAlugueis, alugueis, configAlarme);
 
   useVoltarAndroid({
-    logado, menu, tela,
-    fecharMenu: () => setMenu(false),
+    logado, menu: false, tela,
+    fecharMenu: () => {},
     irInicio: () => setTela('inicio'),
   });
 
@@ -283,7 +285,7 @@ function Principal() {
     const r = await sairDoGrupo();
     if (!r.ok) return Alert.alert('Sem conexão', r.erro);
     registrarAcesso('logout', config.usuario, VERSAO);
-    setMenu(false); setTela('inicio'); setLogado(false);
+    setTela('inicio'); setLogado(false);
   };
 
   const limparLocal = async () => {
@@ -312,7 +314,7 @@ function Principal() {
       } catch (e) { return { ok: false, erro: 'Não foi possível apagar o backup do e-mail.' }; }
     }
     await limparLocal();
-    setMenu(false); setTela('inicio'); setLogado(false);
+    setTela('inicio'); setLogado(false);
     return { ok: true };
   };
 
@@ -358,9 +360,7 @@ function Principal() {
     );
   }
 
-  const subtitulo = modo === 'cobranca'
-    ? 'Cobrança avulsa · descrição e valor na hora'
-    : `${modo === 'pula' ? 'Pula-pula' : 'Brinquedos'} · ${brl(modo === 'pula' ? config.precoPula : config.precoMinuto)} por minuto`;
+  const nomeModo = { veiculos: 'Brinquedos', pula: 'Pula-pula', cobranca: 'Cobrança' }[modo] || 'Brinquedos';
 
   return (
     <View style={s.tela}>
@@ -368,38 +368,59 @@ function Principal() {
 
       <View style={s.topo}>
         {tela === 'inicio' ? (
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
             <Text style={s.titulo}>MinutoCerto</Text>
-            <Text style={s.sub}>{subtitulo}</Text>
+            <View style={{ backgroundColor: cor.tinta, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 }}>
+              <Text style={{ color: cor.branco, fontSize: 14, fontWeight: '800' }}>{nomeModo}</Text>
+            </View>
           </View>
         ) : (
           <TouchableOpacity style={{ flex: 1 }} onPress={() => setTela('inicio')}>
             <Text style={s.titulo}>{TITULOS[tela]}</Text>
           </TouchableOpacity>
         )}
-        <TouchableOpacity
-          style={{ backgroundColor: cor.tinta, borderRadius: 10, paddingHorizontal: 18, paddingVertical: 11 }}
-          onPress={() => setMenu(true)}>
-          <Text style={{ color: cor.branco, fontWeight: '800', fontSize: 15 }}>Menu</Text>
-        </TouchableOpacity>
       </View>
 
       <View style={{ flex: 1 }}>
         {tela === 'inicio' && modo === 'pula' && (
-          <PulaPula pula={pula} config={config} onPagamento={historico.registrar} />
+          <PulaPula pula={pula} config={config} onPagamento={historico.registrar} acao={acaoCentral} aoAtender={() => setAcaoCentral(false)} />
         )}
         {tela === 'inicio' && modo === 'cobranca' && (
-          <CobrancaAvulsa onRegistrar={historico.registrar} />
+          <CobrancaAvulsa onRegistrar={historico.registrar} acao={acaoCentral} aoAtender={() => setAcaoCentral(false)} />
         )}
         {tela === 'inicio' && modo === 'veiculos' && (
-          <Brinquedos brinq={brinq} config={config} onPagamento={historico.registrar} />
+          <Brinquedos brinq={brinq} config={config} onPagamento={historico.registrar} acao={acaoCentral} aoAtender={() => setAcaoCentral(false)} />
         )}
-        {tela === 'cadastro' && <CadastroBrinquedos brinq={brinq} />}
-        {tela === 'relatorio' && <Relatorio historico={historico.lista} onLimpar={historico.limpar} />}
-        {tela === 'valor' && (
-          <Ajuste
-            config={config} setConfig={setConfig}
-            configAlarme={configAlarme} setConfigAlarme={setConfigAlarme}
+        {tela === 'cadastro' && (
+          <View style={{ flex: 1 }}>
+            <View style={[s.linhaTipos, { paddingHorizontal: 14 }]}>
+              {[['valores', 'Valores'], ['cadastro', 'Cadastro']].map(([k, n]) => (
+                <TouchableOpacity key={k} onPress={() => setAbaBrinq(k)} style={[s.chip, abaBrinq === k && s.chipOn]}>
+                  <Text style={[s.chipTxt, abaBrinq === k && { color: cor.branco }]}>{n}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            {abaBrinq === 'cadastro'
+              ? <CadastroBrinquedos brinq={brinq} />
+              : <ValorMinuto config={config} setConfig={setConfig} tipo="veiculos" />}
+          </View>
+        )}
+        {tela === 'relatorio' && <Relatorio historico={historico.lista} onLimpar={historico.limpar} modo={modo} />}
+        {tela === 'valor' && <ValorMinuto config={config} setConfig={setConfig} tipo="pula" />}
+        {tela === 'alarme' && (
+          <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+            <ConfigAlarme config={configAlarme} onChange={setConfigAlarme} />
+          </ScrollView>
+        )}
+        {tela === 'menu' && (
+          <Menu
+            modo={modo} escolhido={!!config.modoEscolhido}
+            onModo={(m) => {
+              setConfig({ ...config, modo: m, modoEscolhido: true });
+              setTela('inicio');
+            }}
+            onIr={setTela}
+            onSair={sair}
           />
         )}
         {tela === 'mp' && <MercadoPago config={config} setConfig={setConfig} />}
@@ -411,27 +432,11 @@ function Principal() {
         {tela === 'assinatura' && <Assinatura aoLiberado={checarBloqueio} />}
       </View>
 
-      {tela === 'inicio' && (
-        <View style={{ paddingVertical: 8, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', borderTopWidth: 1, borderColor: cor.linha, backgroundColor: cor.branco, marginBottom: 12 }}>
-          <Text style={{ fontSize: 12, color: cor.suave }}>MinutoCerto · versão {VERSAO}</Text>
-          <TouchableOpacity onPress={() => setTela('assinatura')} accessibilityRole="link" accessibilityLabel="Assinatura">
-            <Text style={{ fontSize: 12, color: cor.azul, fontWeight: '700', marginLeft: 14 }}>Assinatura</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => setTela('privacidade')} accessibilityRole="link" accessibilityLabel="Privacidade e dados">
-            <Text style={{ fontSize: 12, color: cor.azul, fontWeight: '700', marginLeft: 14 }}>Privacidade e dados</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      <Menu
-        visivel={menu} modo={modo} escolhido={!!config.modoEscolhido}
-        onFechar={() => setMenu(false)}
-        onModo={(m) => {
-          setConfig({ ...config, modo: m, modoEscolhido: true });
-          if (tela === 'cadastro' && m !== 'veiculos') setTela('inicio');
-        }}
-        onIr={(t) => { setMenu(false); setTela(t); }}
-        onSair={sair}
+      <BarraInferior
+        tela={tela} modo={modo}
+        onIr={setTela}
+        onCentro={() => { setTela('inicio'); setAcaoCentral(true); }}
+        onMais={() => setTela('menu')}
       />
     </View>
   );

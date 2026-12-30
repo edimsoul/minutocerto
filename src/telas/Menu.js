@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import {
-  Modal, View, Text, TouchableOpacity, ScrollView, Image, StyleSheet, Platform, StatusBar as RNStatusBar,
+  View, Text, TouchableOpacity, ScrollView, StyleSheet,
 } from 'react-native';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { cor, LOGO, VERSAO } from '../tema';
+import { cor, VERSAO } from '../tema';
 
 const PERFIS = [
   ['veiculos', 'Brinquedos', 'go-kart'],
@@ -12,20 +11,7 @@ const PERFIS = [
   ['cobranca', 'Cobrança avulsa', 'cash-plus'],
 ];
 
-export default function Menu(props) {
-  return (
-    <Modal animationType="slide" visible={props.visivel} statusBarTranslucent onRequestClose={props.onFechar}>
-      <SafeAreaProvider>
-        <Corpo {...props} />
-      </SafeAreaProvider>
-    </Modal>
-  );
-}
-
-function Corpo({ modo, escolhido, onFechar, onModo, onIr, onSair }) {
-  const insets = useSafeAreaInsets();
-  const topo = insets.top || (Platform.OS === 'android' ? RNStatusBar.currentHeight || 24 : 44);
-
+export default function Menu({ modo, escolhido, onModo, onIr, onSair }) {
   const [etapa, setEtapa] = useState(escolhido ? 'opcoes' : 'tipo');
   const atual = PERFIS.find((p) => p[0] === modo) || PERFIS[0];
 
@@ -34,42 +20,19 @@ function Corpo({ modo, escolhido, onFechar, onModo, onIr, onSair }) {
     setEtapa('opcoes');
   };
 
-  const sair = () => {
-    if (onFechar) onFechar();
-    if (onSair) onSair();
-  };
-
   const itens = [
-    {
-      k: 'inicio',
-      n: 'Início',
-      d: modo === 'cobranca' ? 'Descrição e valor' : 'Marcar o tempo',
-      icone: modo === 'pula' ? 'human-handsup' : modo === 'cobranca' ? 'cash-plus' : 'timer-outline',
-      c: cor.verde,
-    },
-    ...(modo === 'veiculos'
-      ? [{ k: 'cadastro', n: 'Cadastro de brinquedos', d: 'Qr-Code e Código de barras', icone: 'qrcode-scan', c: cor.azul }]
-      : []),
-    { k: 'relatorio', n: 'Relatório', d: 'Ganhos e PDF', icone: 'chart-box-outline', c: cor.tinta },
-    { k: 'valor', n: 'Ajuste', d: 'Valores, sons e vibração', icone: 'tune', c: cor.ambar },
     { k: 'mp', n: 'Mercado Pago', d: 'Pix e token', icone: 'qrcode', c: cor.azul },
+    { k: 'alarme', n: 'Notificações', d: 'Sons e vibração', icone: 'bell-ring-outline', c: cor.ambar },
     { k: 'acesso', n: 'Usuário e senha', d: 'Seu acesso', icone: 'account-lock', c: cor.tinta },
     { k: 'backup', n: 'Backup', d: 'Salvar na nuvem', icone: 'cloud-upload-outline', c: cor.azul },
     { k: 'conectar', n: 'Conectar aparelho', d: 'Sincronizar por código', icone: 'cellphone-link', c: cor.verde },
     { k: 'feedback', n: 'Feedback', d: 'Avalie pelo WhatsApp', icone: 'message-star-outline', c: '#1FA855' },
+    { k: 'assinatura', n: 'Assinatura', d: 'Seu plano', icone: 'card-account-details-outline', c: cor.verde },
+    { k: 'privacidade', n: 'Privacidade e dados', d: 'Seus dados', icone: 'shield-lock-outline', c: cor.tinta },
   ];
 
   return (
-    <View style={[e.tela, { paddingTop: topo, paddingBottom: insets.bottom }]}>
-      <RNStatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
-      <View style={e.topo}>
-        <Image source={LOGO} style={e.logo} resizeMode="contain" />
-        <Text style={e.titulo}>Menu</Text>
-        <TouchableOpacity style={e.fechar} onPress={onFechar}>
-          <MaterialCommunityIcons name="close" size={24} color={cor.tinta} />
-        </TouchableOpacity>
-      </View>
-
+    <View style={e.tela}>
       {etapa === 'tipo' ? (
         <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, paddingBottom: 30 }}>
           <Text style={e.secao}>Tipo de aluguel</Text>
@@ -114,7 +77,7 @@ function Corpo({ modo, escolhido, onFechar, onModo, onIr, onSair }) {
                 <Text style={e.cartaoDesc}>{it.d}</Text>
               </TouchableOpacity>
             ))}
-            <TouchableOpacity style={[e.cartao, { borderColor: cor.vermelho }]} onPress={sair}>
+            <TouchableOpacity style={[e.cartao, { borderColor: cor.vermelho }]} onPress={onSair}>
               <View style={[e.cartaoIcone, { backgroundColor: cor.vermelho + '22' }]}>
                 <MaterialCommunityIcons name="logout" size={30} color={cor.vermelho} />
               </View>
@@ -131,10 +94,6 @@ function Corpo({ modo, escolhido, onFechar, onModo, onIr, onSair }) {
 
 const e = StyleSheet.create({
   tela: { flex: 1, backgroundColor: cor.fundo },
-  topo: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
-  logo: { width: 44, height: 44, marginRight: 12 },
-  titulo: { flex: 1, fontSize: 26, fontWeight: '800', color: cor.tinta },
-  fechar: { width: 44, height: 44, borderRadius: 22, backgroundColor: cor.branco, borderWidth: 1, borderColor: cor.linha, alignItems: 'center', justifyContent: 'center' },
   secao: { fontSize: 13, fontWeight: '700', color: cor.suave, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 },
   dica: { fontSize: 18, fontWeight: '800', color: cor.tinta, marginBottom: 14 },
   grade: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },

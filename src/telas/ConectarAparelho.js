@@ -4,6 +4,7 @@ import {
   ActivityIndicator, Alert, ScrollView, Keyboard, Linking,
 } from 'react-native';
 import qrcode from 'qrcode-generator';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cor } from '../tema';
 import { gerarCodigo, entrarComCodigo, sairDoGrupo, estadoGrupo } from '../grupo';
 
@@ -11,7 +12,21 @@ let Camera = null;
 try { Camera = require('expo-camera'); } catch (e) { Camera = null; }
 
 const PREFIXO = 'MC:';
-const LEITURA = /^MC:(\d{4}|\d{6})$/;
+const LEITURA = /^MC:(\d{6})$/;
+
+// códigos gerados neste aparelho e ainda válidos (para não deixar conectar nele mesmo)
+const CHAVE_MEUS = '@minutocerto_meus_codigos';
+async function meusCodigos() {
+  try {
+    const l = JSON.parse(await AsyncStorage.getItem(CHAVE_MEUS)) || [];
+    return l.filter((x) => x.fim > Date.now());
+  } catch (_e) { return []; }
+}
+async function guardarCodigo(codigo, fim) {
+  try {
+    await AsyncStorage.setItem(CHAVE_MEUS, JSON.stringify([...(await meusCodigos()), { codigo, fim }]));
+  } catch (_e) { /* sem espaço: o servidor continua valendo */ }
+}
 
 class Protegido extends React.Component {
   state = { falhou: false };
@@ -87,7 +102,6 @@ export default function ConectarAparelho({ aoEntrar }) {
   const [carregando, setCarregando] = useState(true);
   const [conectado, setConectado] = useState(false);
   const [aparelhos, setAparelhos] = useState(0);
-  const [tamanho, setTamanho] = useState(6);
   const [codigo, setCodigo] = useState(null);
   const [restante, setRestante] = useState(0);
   const [modo, setModo] = useState('digitar');
@@ -127,11 +141,12 @@ export default function ConectarAparelho({ aoEntrar }) {
 
   const gerar = async () => {
     setErro(''); setOcupado(true);
-    const r = await gerarCodigo(tamanho);
+    const r = await gerarCodigo();
     setOcupado(false);
     if (!r.ok) return setErro(`${r.erro || 'Não foi possível gerar o código.'} (status ${r.status})`);
-    const seg = r.validadeSeg || (tamanho === 4 ? 180 : 600);
+    const seg = r.validadeSeg || 600;
     fim.current = Date.now() + seg * 1000;
+    await guardarCodigo(r.codigo, fim.current);
     setRestante(seg);
     setCodigo(r.codigo);
     setConectado(true);
@@ -153,7 +168,13 @@ export default function ConectarAparelho({ aoEntrar }) {
     atualizar();
   };
 
-  const pedirConexao = (cod) =>
+  const pedirConexao = async (cod) => {
+    setErro('');
+    if ((await meusCodigos()).some((x) => x.codigo === cod)) {
+      setDigitado('');
+      Alert.alert('Mesmo aparelho', 'Este código foi gerado neste aparelho. Digite-o no outro aparelho.');
+      return;
+    }
     Alert.alert(
       'Conectar a outro aparelho',
       'Os brinquedos e preços deste aparelho serão trocados pelos do aparelho principal.',
@@ -162,6 +183,7 @@ export default function ConectarAparelho({ aoEntrar }) {
         { text: 'Conectar', onPress: () => conectar(cod) },
       ],
     );
+  };
 
   const desconectar = () =>
     Alert.alert('Desconectar', 'Este aparelho deixará de sincronizar com o outro.', [
@@ -180,7 +202,7 @@ export default function ConectarAparelho({ aoEntrar }) {
 
   const mmss = `${String(Math.floor(restante / 60)).padStart(2, '0')}:${String(restante % 60).padStart(2, '0')}`;
   const pareado = conectado && aparelhos > 1;
-  const codigoValido = digitado.length === 4 || digitado.length === 6;
+  const codigoValido = digitado.length === 6;
 
   if (carregando) return <View style={st.centro}><ActivityIndicator size="large" /></View>;
 
@@ -194,21 +216,14 @@ export default function ConectarAparelho({ aoEntrar }) {
         </Text>
       </View>
 
+      <Text style={st.aviso}>Os dois aparelhos precisam de internet: a conexão é feita pelo servidor.</Text>
+
       {!!erro && <Text style={st.erro}>{erro}</Text>}
 
       {!pareado && (
         <>
           <Text style={st.titulo}>Aparelho principal</Text>
           <Text style={st.texto}>Mostre o código ou o QR neste aparelho e use o outro para conectar.</Text>
-
-          <View style={st.abas}>
-            {[6, 4].map((n) => (
-              <TouchableOpacity key={n} style={[st.aba, tamanho === n && st.abaOn]} onPress={() => setTamanho(n)}>
-                <Text style={[st.abaTxt, tamanho === n && st.abaTxtOn]}>{n} dígitos</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-          {tamanho === 4 && <Text style={st.aviso}>O código de 4 dígitos vale só 3 minutos.</Text>}
 
           {codigo ? (
             <View style={st.caixaCodigo}>
@@ -242,7 +257,7 @@ export default function ConectarAparelho({ aoEntrar }) {
                 value={digitado}
                 onChangeText={(t) => setDigitado(t.replace(/\D/g, '').slice(0, 6))}
                 keyboardType="number-pad"
-                placeholder="4 ou 6 dígitos"
+                placeholder="6 dígitos"
                 maxLength={6}
               />
               <TouchableOpacity

@@ -20,7 +20,16 @@ const PAGO = ['approved', 'pago', 'paid'];
 const PRETO = '#1f1c1c';
 const estiloPreto = { color: PRETO };
 
-export default function Cobranca({ onRegistrar }) {
+export default function Cobranca({ onRegistrar, acao, aoAtender }) {
+  const campoDescricao = useRef(null);
+
+  // botão central da barra inferior: vai para a descrição
+  useEffect(() => {
+    if (!acao) return;
+    setTimeout(() => { campoDescricao.current?.blur(); campoDescricao.current?.focus(); }, 150);
+    aoAtender();
+  }, [acao]);
+
   const [descricao, setDescricao] = useState('');
   const [valorCent, setValorCent] = useState(0); // valor digitado, em centavos
   const [gerando, setGerando] = useState(false);
@@ -68,7 +77,7 @@ export default function Cobranca({ onRegistrar }) {
 
   const gerar = async () => {
     if (configuracaoPendente()) {
-      return Alert.alert('Mercado Pago', 'Conecte a conta em Menu > Mercado Pago primeiro.');
+      return Alert.alert('Mercado Pago', 'Conecte a conta em Ajustes > Mercado Pago primeiro.');
     }
     if (descricao.trim().length < 2) return Alert.alert('Descrição', 'Digite uma descrição.');
     if (valor < 1) return Alert.alert('Valor', 'O valor mínimo é R$ 1,00.');
@@ -139,6 +148,7 @@ export default function Cobranca({ onRegistrar }) {
 
         <Text style={s.rotulo}>Descrição</Text>
         <TextInput
+          ref={campoDescricao}
           style={[s.input, estiloPreto]}
           placeholder="Ex.: Festa de aniversário, 2 pulseiras..."
           placeholderTextColor={PRETO}

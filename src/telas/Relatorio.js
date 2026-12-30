@@ -51,20 +51,17 @@ function htmlRelatorio(lista, periodo, r) {
   </body></html>`;
 }
 
-const CATEGORIAS = [['todos', 'Todos'], ['veiculos', 'Brinquedos'], ['pula', 'Pula-pula'], ['avulso', 'Avulso']];
+const NOMES = { veiculos: 'Brinquedos', pula: 'Pula-pula', avulso: 'Avulso' };
 const PERIODOS = [['hoje', 'Hoje'], ['semana', '7 dias'], ['tudo', 'Tudo']];
 
-export default function Relatorio({ historico, onLimpar }) {
-  const [cat, setCat] = useState(null);
+export default function Relatorio({ historico, onLimpar, modo }) {
+  const cat = modo === 'cobranca' ? 'avulso' : modo;
+  const doTipo = historico.filter((h) => (h.modo || 'veiculos') === cat);
   const [filtro, setFiltro] = useState('hoje');
 
   const ini = new Date(); ini.setHours(0, 0, 0, 0);
   const limite = { hoje: ini.getTime(), semana: ini.getTime() - 6 * 86400000, tudo: 0 }[filtro];
-  const lista = cat
-    ? historico.filter(
-        (h) => new Date(h.data).getTime() >= limite && (cat === 'todos' || (h.modo || 'veiculos') === cat)
-      )
-    : [];
+  const lista = doTipo.filter((h) => new Date(h.data).getTime() >= limite);
 
   const cobrados = lista.filter((h) => !semCobranca(h));
   const listaSem = lista.filter(semCobranca);
@@ -77,7 +74,7 @@ export default function Relatorio({ historico, onLimpar }) {
   const seg = lista.reduce((a, h) => a + h.segundos, 0);
   const periodo =
     { hoje: 'Hoje', semana: 'Últimos 7 dias', tudo: 'Todo o período' }[filtro] +
-    (cat && cat !== 'todos' ? ' · ' + { veiculos: 'Brinquedos', pula: 'Pula-pula', avulso: 'Avulso' }[cat] : '');
+    ' · ' + NOMES[cat];
 
   const exportarTexto = () => {
     const linhas = ['Data;Item;Tempo(s);Valor;Pagamento',
@@ -103,16 +100,7 @@ export default function Relatorio({ historico, onLimpar }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }}>
-      <Text style={s.rotulo}>Escolha o tipo</Text>
-      <View style={s.linhaTipos}>
-        {CATEGORIAS.map(([k, n]) => (
-          <TouchableOpacity key={k} onPress={() => setCat(k)} style={[s.chip, cat === k && s.chipOn]}>
-            <Text style={[s.chipTxt, cat === k && { color: cor.branco }]}>{n}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {!cat && <Text style={s.vazio}>Escolha um tipo acima para ver o relatório.</Text>}
+      <Text style={s.rotulo}>Relatório de {NOMES[cat]}</Text>
 
       {!!cat && (
         <>
@@ -185,12 +173,12 @@ export default function Relatorio({ historico, onLimpar }) {
         </>
       )}
 
-      {historico.length > 0 && (
+      {doTipo.length > 0 && (
         <TouchableOpacity onPress={() =>
-          Alert.alert('Apagar histórico', 'Isso apaga TODOS os aluguéis salvos. Continuar?', [
-            { text: 'Cancelar' }, { text: 'Apagar', style: 'destructive', onPress: onLimpar },
+          Alert.alert('Apagar histórico', `Isso apaga todo o histórico de ${NOMES[cat]}. Continuar?`, [
+            { text: 'Cancelar' }, { text: 'Apagar', style: 'destructive', onPress: () => onLimpar(cat) },
           ])}>
-          <Text style={[s.link, { color: cor.vermelho }]}>Apagar todo o histórico</Text>
+          <Text style={[s.link, { color: cor.vermelho }]}>Apagar histórico de {NOMES[cat]}</Text>
         </TouchableOpacity>
       )}
     </ScrollView>

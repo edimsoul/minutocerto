@@ -33,6 +33,7 @@ export function useHistorico() {
   return {
     lista, pronto,
     registrar: (entrada) => setLista((h) => (h.some((x) => x.id === entrada.id) ? h : [entrada, ...h])),
-    limpar: () => setLista([]),
+    // sem tipo, apaga tudo; com tipo, apaga só os lançamentos daquele tipo
+    limpar: (tipo) => setLista((h) => (tipo ? h.filter((x) => (x.modo || 'veiculos') !== tipo) : [])),
   };
 }

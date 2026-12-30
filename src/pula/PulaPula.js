@@ -8,6 +8,8 @@ import { s } from '../estilos';
 import { cor, ICONES } from '../tema';
 import { brl, decorrido, fmtTempo } from '../util';
 import { valorPacote, valorACobrar } from '../valores';
+import FormasPagamento from '../componentes/FormasPagamento';
+import SeletorPacotes from '../componentes/SeletorPacotes';
 import { useAgora } from '../hooks';
 import { montarHistorico } from '../historico';
 
@@ -16,7 +18,6 @@ const COR_STATUS = { rodando: cor.verde, pausado: cor.ambar, finalizado: cor.ver
 const rotuloPessoa = (v) => v.numero;
 const arred2 = (n) => Math.round(n * 100) / 100;
 
-export const PREDEFINIDOS = [5, 10, 15, 20, 25, 30];
 const PADRAO_VIBRACAO = [0, 600, 300, 600, 300, 600];
 
 const FUNDOS = [
@@ -41,128 +42,32 @@ const esgotadoAgora = (v, agora) =>
   !!v && v.status !== 'finalizado' && !!v.pacote && decorrido(v, agora) >= v.pacote * 60000;
 
 function SeletorTempo({ valor, onChange, preco, tabela }) {
-  const ehOutro = valor != null && !PREDEFINIDOS.includes(valor);
-  const [outro, setOutro] = useState(ehOutro);
-  const [txt, setTxt] = useState(ehOutro ? String(valor) : '');
-
-  const chip = (rotulo, ativo, onPress) => (
-    <TouchableOpacity
-      key={rotulo}
-      onPress={onPress}
-      style={{
-        paddingVertical: 10,
-        paddingHorizontal: 14,
-        borderRadius: 20,
-        borderWidth: 1.5,
-        borderColor: ativo ? cor.azul : '#d1d5db',
-        backgroundColor: ativo ? cor.azul : '#fff',
-      }}>
-      <Text style={{ fontWeight: '700', color: ativo ? '#fff' : '#374151' }}>{rotulo}</Text>
-    </TouchableOpacity>
-  );
-
-  return (
-    <View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {chip('Livre', !outro && valor == null, () => { setOutro(false); onChange(null); })}
-        {PREDEFINIDOS.map((m) =>
-          chip(
-            `${m} min · ${brl(valorPacote(m, preco, tabela))}`,
-            !outro && valor === m,
-            () => { setOutro(false); onChange(m); }
-          )
-        )}
-        {chip('Outro', outro, () => {
-          setOutro(true);
-          const n = parseInt(txt, 10);
-          onChange(n > 0 ? n : null);
-        })}
-      </View>
-      {outro && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 8 }}>
-          <TextInput
-            style={[s.input, TEXTO_INPUT, { width: 100 }]}
-            placeholder="Minutos"
-            placeholderTextColor={COR_PLACEHOLDER}
-            keyboardType="number-pad"
-            value={txt}
-            onChangeText={(t) => {
-              const limpo = t.replace(/[^0-9]/g, '');
-              setTxt(limpo);
-              const n = parseInt(limpo, 10);
-              onChange(n > 0 ? n : null);
-            }}
-          />
-          <Text style={{ color: cor.suave, fontWeight: '600' }}>minutos</Text>
-        </View>
-      )}
-    </View>
-  );
+  return <SeletorPacotes tabela={tabela} preco={preco} valor={valor} onChange={onChange} comLivre />;
 }
 
-// Escolha de minutos a SOMAR ao tempo já contratado (não troca o total).
-function SeletorAcrescimo({ valor, onChange }) {
-  const ehOutro = valor != null && !PREDEFINIDOS.includes(valor);
-  const [outro, setOutro] = useState(ehOutro);
-  const [txt, setTxt] = useState('');
-
-  const chip = (rotulo, ativo, onPress) => (
-    <TouchableOpacity
-      key={rotulo}
-      onPress={onPress}
-      style={{
-        paddingVertical: 10,
-        paddingHorizontal: 14,
-        borderRadius: 20,
-        borderWidth: 1.5,
-        borderColor: ativo ? cor.azul : '#d1d5db',
-        backgroundColor: ativo ? cor.azul : '#fff',
-      }}>
-      <Text style={{ fontWeight: '700', color: ativo ? '#fff' : '#374151' }}>{rotulo}</Text>
-    </TouchableOpacity>
-  );
-
-  return (
-    <View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {PREDEFINIDOS.map((m) =>
-          chip(`+ ${m} min`, !outro && valor === m, () => { setOutro(false); onChange(m); })
-        )}
-        {chip('Outro', outro, () => {
-          setOutro(true);
-          const n = parseInt(txt, 10);
-          onChange(n > 0 ? n : null);
-        })}
-      </View>
-      {outro && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 8 }}>
-          <TextInput
-            style={[s.input, TEXTO_INPUT, { width: 100 }]}
-            placeholder="Minutos"
-            placeholderTextColor={COR_PLACEHOLDER}
-            keyboardType="number-pad"
-            value={txt}
-            onChangeText={(t2) => {
-              const limpo = t2.replace(/[^0-9]/g, '');
-              setTxt(limpo);
-              const n = parseInt(limpo, 10);
-              onChange(n > 0 ? n : null);
-            }}
-          />
-          <Text style={{ color: cor.suave, fontWeight: '600' }}>minutos a mais</Text>
-        </View>
-      )}
-    </View>
-  );
+// Escolha do pacote a SOMAR ao tempo já contratado (não troca o total).
+function SeletorAcrescimo({ valor, onChange, preco, tabela }) {
+  return <SeletorPacotes tabela={tabela} preco={preco} valor={valor} onChange={onChange} somando />;
 }
 
-export default function PulaPula({ pula, config, onPagamento }) {
+export default function PulaPula({ pula, config, onPagamento, acao, aoAtender }) {
   const agora = useAgora();
   const [nome, setNome] = useState('');
+  const campoNome = useRef(null);
+  const rolagem = useRef(null);
+
+  // botão central da barra inferior: vai para o campo do nome
+  useEffect(() => {
+    if (!acao) return;
+    rolagem.current?.scrollTo({ y: 0, animated: true });
+    setTimeout(() => { campoNome.current?.blur(); campoNome.current?.focus(); }, 150);
+    aoAtender();
+  }, [acao]);
   const [escolhendoTempo, setEscolhendoTempo] = useState(false);
   const [pacoteModal, setPacoteModal] = useState(null);
 
   const [cobrancaId, setCobrancaId] = useState(null);
+  const [formaInicial, setFormaInicial] = useState(null);
   const [editandoId, setEditandoId] = useState(null);
   const [avisos, setAvisos] = useState([]);
   const avisados = useRef(new Set());
@@ -171,8 +76,6 @@ export default function PulaPula({ pula, config, onPagamento }) {
   const [decidindoId, setDecidindoId] = useState(null);
 
   const [encerrandoId, setEncerrandoId] = useState(null);
-  const [outraAberta, setOutraAberta] = useState(false);
-  const [outraTxt, setOutraTxt] = useState('');
   const [pendOutra, setPendOutra] = useState(null);
 
   // Pagamento antecipado
@@ -229,7 +132,7 @@ export default function PulaPula({ pula, config, onPagamento }) {
     if (!pendOutra) return;
     const v = pula.itens.find((x) => x.id === pendOutra.id);
     if (!v || v.status !== 'finalizado') return;
-    const h = montarHistorico([v], pendOutra.metodo, {}, { rotuloDe: rotuloPessoa, preco, tabela, modo: 'pula' });
+    const h = montarHistorico([v], pendOutra.metodo, pendOutra.extra || {}, { rotuloDe: rotuloPessoa, preco, tabela, modo: 'pula' });
     onPagamento(h);
     pula.liberar([v.id], h);
     setPendOutra(null);
@@ -310,8 +213,6 @@ export default function PulaPula({ pula, config, onPagamento }) {
   const cancelarEncerrar = () => {
     const id = encerrandoId;
     setEncerrandoId(null);
-    setOutraAberta(false);
-    setOutraTxt('');
     if (id) {
       setModoCobranca((m) => {
         const { [id]: _, ...resto } = m;
@@ -320,11 +221,11 @@ export default function PulaPula({ pula, config, onPagamento }) {
     }
   };
 
-  const encerrarPixDinheiro = async () => {
+  const encerrarPixDinheiro = async (forma) => {
     const v = encerrando;
     if (!v) return;
     setEncerrandoId(null);
-    if (await finalizar(v)) setCobrancaId(v.id);
+    if ((await finalizar(v)) && forma !== 'depois') { setFormaInicial(forma); setCobrancaId(v.id); }
   };
 
   const encerrarQuitado = async () => {
@@ -361,15 +262,11 @@ export default function PulaPula({ pula, config, onPagamento }) {
     if (cobrar) setAntCobr({ id: v.id, valor: dif, descricao: desc });
   };
 
-  const fecharOutra = () => { setOutraAberta(false); setOutraTxt(''); };
-
-  const encerrarOutraForma = async () => {
+  const encerrarOutraForma = async (metodo, extra) => {
     const v = encerrando;
     if (!v) return;
-    const metodo = outraTxt.trim() || 'Outra forma';
-    fecharOutra();
     setEncerrandoId(null);
-    if (await finalizar(v)) setPendOutra({ id: v.id, metodo });
+    if (await finalizar(v)) setPendOutra({ id: v.id, metodo, extra });
   };
 
   return (
@@ -396,11 +293,12 @@ export default function PulaPula({ pula, config, onPagamento }) {
         </View>
       )}
 
-      <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 30 }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={rolagem} contentContainerStyle={{ padding: 14, paddingBottom: 30 }} keyboardShouldPersistTaps="handled">
         <View style={s.card}>
           <Text style={s.rotulo}>Nova pessoa no pula-pula</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <TextInput
+              ref={campoNome}
               style={[s.input, TEXTO_INPUT, { flex: 1 }]}
               placeholder="ex: Ana"
               placeholderTextColor={COR_PLACEHOLDER}
@@ -442,7 +340,7 @@ export default function PulaPula({ pula, config, onPagamento }) {
                   <MaterialCommunityIcons name={ICONES['Pula-pula']} size={32} color={cor.branco} />
                 </View>
                 <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={{ fontSize: 30, fontWeight: '900', color: cor.tinta }} numberOfLines={1} adjustsFontSizeToFit>{rotuloPessoa(v)}</Text>
+                  <Text style={{ fontSize: 33, fontWeight: '900', color: cor.tinta }} numberOfLines={1} adjustsFontSizeToFit>{rotuloPessoa(v)}</Text>
                   <Text style={[s.status, { color: COR_STATUS[v.status] }]}>{STATUS[v.status]}</Text>
                   <Text style={{ color: cor.suave, fontWeight: '600', marginTop: 2 }}>
                     {temPacote ? `Pacote de ${v.pacote} min` : 'Livre (por minutos)'}
@@ -481,7 +379,7 @@ export default function PulaPula({ pula, config, onPagamento }) {
                 {v.status !== 'finalizado' && (
                   <Botao txt="+ Tempo" c={cor.azul} onPress={() => abrirEdicao(v)} />
                 )}
-                {v.status === 'finalizado' && <Botao txt="Cobrar" c={cor.azul} onPress={() => setCobrancaId(v.id)} />}
+                {v.status === 'finalizado' && <Botao txt="Cobrar" c={cor.azul} onPress={() => { setFormaInicial(null); setCobrancaId(v.id); }} />}
               </View>
               {v.status !== 'finalizado' && (
                 <TouchableOpacity onPress={() => excluir(v)}>
@@ -582,7 +480,7 @@ export default function PulaPula({ pula, config, onPagamento }) {
         </KeyboardAvoidingView>
       </Modal>
 
-      <Modal visible={!!encerrando && !outraAberta} transparent animationType="fade" onRequestClose={cancelarEncerrar}>
+      <Modal visible={!!encerrando} transparent animationType="fade" onRequestClose={cancelarEncerrar}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }}>
@@ -621,33 +519,12 @@ export default function PulaPula({ pula, config, onPagamento }) {
                   </TouchableOpacity>
                 ) : (
                 <>
-                <TouchableOpacity
-                  onPress={encerrarPixDinheiro}
-                  activeOpacity={0.8}
-                  style={{
-                    marginTop: 18,
-                    backgroundColor: cor.verde,
-                    borderRadius: 12,
-                    paddingVertical: 16,
-                    alignItems: 'center',
-                    minHeight: 54,
-                  }}>
-                  <Text style={{ color: '#fff', fontSize: 17, fontWeight: '800' }}>Pix / Dinheiro</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => setOutraAberta(true)}
-                  activeOpacity={0.8}
-                  style={{
-                    marginTop: 10,
-                    backgroundColor: cor.azul,
-                    borderRadius: 12,
-                    paddingVertical: 16,
-                    alignItems: 'center',
-                    minHeight: 54,
-                  }}>
-                  <Text style={{ color: '#fff', fontSize: 17, fontWeight: '800' }}>Outra forma</Text>
-                </TouchableOpacity>
+                <FormasPagamento
+                  onDinheiro={() => encerrarPixDinheiro('dinheiro')}
+                  onPix={() => encerrarPixDinheiro('pix')}
+                  onOutra={encerrarOutraForma}
+                  onDepois={() => encerrarPixDinheiro('depois')}
+                />
                 </>
                 )}
 
@@ -656,52 +533,6 @@ export default function PulaPula({ pula, config, onPagamento }) {
                   activeOpacity={0.8}
                   style={{ marginTop: 12, alignItems: 'center', paddingVertical: 10 }}>
                   <Text style={{ color: cor.suave, fontWeight: '700' }}>Cancelar</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      <Modal visible={outraAberta && !!encerrando} transparent animationType="fade" onRequestClose={fecharOutra}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }}>
-          <ScrollView
-            contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 20 }}
-            keyboardShouldPersistTaps="handled">
-            {encerrando && (
-              <View style={{ backgroundColor: '#fff', borderRadius: 18, padding: 18 }}>
-                <Text style={{ fontSize: 18, fontWeight: '800', marginBottom: 4, color: '#000' }}>Pagar de outra forma</Text>
-                <Text style={{ color: cor.suave, marginBottom: 6 }}>
-                  {encerrando.numero} · Total: {brl(valorACobrar(encerrando, agora, preco, modoCobranca[encerrando.id], tabela))}
-                </Text>
-                <TextInput
-                  style={[s.input, TEXTO_INPUT, { fontSize: 18, fontWeight: '700', marginTop: 10 }]}
-                  placeholder="Ex.: Cartão, Fiado, Cortesia"
-                  placeholderTextColor={COR_PLACEHOLDER}
-                  value={outraTxt}
-                  onChangeText={setOutraTxt}
-                  autoFocus
-                />
-                <TouchableOpacity
-                  onPress={encerrarOutraForma}
-                  activeOpacity={0.8}
-                  style={{
-                    marginTop: 18,
-                    backgroundColor: cor.verde,
-                    borderRadius: 12,
-                    paddingVertical: 16,
-                    alignItems: 'center',
-                    minHeight: 54,
-                  }}>
-                  <Text style={{ color: '#fff', fontSize: 17, fontWeight: '800' }}>Encerrar e registrar pagamento</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={fecharOutra}
-                  activeOpacity={0.8}
-                  style={{ marginTop: 12, alignItems: 'center', paddingVertical: 10 }}>
-                  <Text style={{ color: cor.suave, fontWeight: '700' }}>Voltar</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -727,7 +558,7 @@ export default function PulaPula({ pula, config, onPagamento }) {
                     <Text style={{ color: cor.suave, marginBottom: 14 }}>
                       Contratado: {editando.pacote} min. O tempo escolhido é somado ao que já está em andamento.
                     </Text>
-                    <SeletorAcrescimo valor={maisPula} onChange={setMaisPula} />
+                    <SeletorAcrescimo valor={maisPula} onChange={setMaisPula} preco={preco} tabela={tabela} />
                     {!!maisPula && (
                       <Text style={{ color: cor.tinta, fontWeight: '800', marginTop: 14 }}>
                         Novo total: {totalEdit} min · {brl(valorPacote(totalEdit, preco, tabela))}
@@ -813,6 +644,7 @@ export default function PulaPula({ pula, config, onPagamento }) {
           principal={cobrando} itens={pula.itens} preco={preco} tabela={tabela} token={config.token}
           rotuloDe={rotuloPessoa}
           onFinalizarOutro={pula.finalizarOutro}
+          inicio={formaInicial}
           onFechar={() => setCobrancaId(null)}
           onPago={(metodo, lista, extra) => {
             const h = montarHistorico(lista, metodo, extra, { rotuloDe: rotuloPessoa, preco, tabela, modo: 'pula' });

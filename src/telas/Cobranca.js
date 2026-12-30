@@ -7,13 +7,14 @@ import { s } from '../estilos';
 import { cor, LOGO } from '../tema';
 import { brl, fmtTempoTexto } from '../util';
 import { valorItem } from '../valores';
+import FormasPagamento from '../componentes/FormasPagamento';
 
 const fmtCent = (c) => {
   const [i, d] = (c / 100).toFixed(2).split('.');
   return i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + d;
 };
 
-export default function Cobranca({ principal, itens, preco, tabela, rotuloDe, onFinalizarOutro, onFechar, onPago, antecipado }) {
+export default function Cobranca({ principal, itens, preco, tabela, rotuloDe, onFinalizarOutro, onFechar, onPago, antecipado, inicio }) {
   const [extras, setExtras] = useState([]);
   const [modo, setModo] = useState('escolha');
   const [centavos, setCentavos] = useState(0);
@@ -30,6 +31,12 @@ export default function Cobranca({ principal, itens, preco, tabela, rotuloDe, on
     setPix(null);
     setModo('escolha');
   };
+  // veio de um card (Dinheiro ou Pix): abre direto, sem perguntar de novo
+  useEffect(() => {
+    if (inicio === 'dinheiro') { setCentavos(valorCent); setModo('dinheiro'); }
+    if (inicio === 'pix') gerarPix();
+  }, []);
+
   const fechar = () => {
     onFechar();
   };
@@ -73,7 +80,7 @@ export default function Cobranca({ principal, itens, preco, tabela, rotuloDe, on
         : e.name === 'AbortError'
           ? 'O servidor demorou para responder. Tente de novo em um minuto.'
           : /conecte sua conta/i.test(e.message)
-            ? 'Conecte sua conta do Mercado Pago no menu, em Mercado Pago, antes de gerar o Pix.'
+            ? 'Conecte sua conta do Mercado Pago em Ajustes > Mercado Pago, antes de gerar o Pix.'
             : e.message;
       Alert.alert('Erro no Pix', msg);
     }
@@ -153,18 +160,17 @@ export default function Cobranca({ principal, itens, preco, tabela, rotuloDe, on
                   ))}
                 </View>
               )}
-              <TouchableOpacity
-                style={[s.botaoGrande, { backgroundColor: cor.verde }]}
-                onPress={() => { setCentavos(valorCent); setModo('dinheiro'); }}>
-                <Text style={s.botaoGrandeTxt}>Dinheiro</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[s.botaoGrande, { backgroundColor: cor.azul }]} onPress={gerarPix} disabled={carregando}>
-                {carregando ? <ActivityIndicator color="#fff" /> : <Text style={s.botaoGrandeTxt}>Gerar Pix (QR Code)</Text>}
-              </TouchableOpacity>
-              <TouchableOpacity onPress={onFechar}><Text style={s.link}>{antecipado ? 'Cancelar' : 'Cobrar depois'}</Text></TouchableOpacity>
-              {!antecipado && (
-                <TouchableOpacity onPress={() => setModo('semcobranca')}><Text style={[s.link, { color: cor.vermelho }]}>Encerrar sem cobrança</Text></TouchableOpacity>
+              {carregando ? (
+                <ActivityIndicator size="large" style={{ margin: 24 }} />
+              ) : (
+                <FormasPagamento
+                  onDinheiro={() => { setCentavos(valorCent); setModo('dinheiro'); }}
+                  onPix={gerarPix}
+                  onOutra={(metodo, extra) => onPago(metodo, lista, extra || {})}
+                  semIsencao={!!antecipado}
+                />
               )}
+              <TouchableOpacity onPress={onFechar}><Text style={s.link}>{antecipado ? 'Cancelar' : 'Cobrar depois'}</Text></TouchableOpacity>
             </>
           )}
 
@@ -215,28 +221,6 @@ export default function Cobranca({ principal, itens, preco, tabela, rotuloDe, on
                 disabled={!pagoOk}
                 onPress={() => onPago('Dinheiro', lista, { recebido: rec, troco: Math.max(troco, 0) })}>
                 <Text style={s.botaoGrandeTxt}>Confirmar recebimento</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setModo('escolha')}><Text style={s.link}>Voltar</Text></TouchableOpacity>
-            </>
-          )}
-
-          {modo === 'semcobranca' && (
-            <>
-              <Text style={s.rotulo}>Motivo</Text>
-              <View style={s.linhaTipos}>
-                {['Cortesia', 'Desistência', 'Problema no equipamento', 'Erro de lançamento', 'Outro'].map((m) => (
-                  <TouchableOpacity key={m} style={[s.chip, motivo === m && s.chipOn]} onPress={() => setMotivo(m)}>
-                    <Text style={[s.chipTxt, motivo === m && { color: cor.branco }]}>{m}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              {motivo === 'Outro' && (
-                <TextInput style={s.input} placeholder="Descreva o motivo" value={outro} onChangeText={setOutro} />
-              )}
-              <TouchableOpacity
-                style={[s.botaoGrande, { backgroundColor: cor.vermelho }]}
-                onPress={() => onPago('Sem cobrança', lista, { motivo: motivo === 'Outro' ? (outro.trim() || 'Outro') : motivo })}>
-                <Text style={s.botaoGrandeTxt}>Encerrar sem cobrar</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={() => setModo('escolha')}><Text style={s.link}>Voltar</Text></TouchableOpacity>
             </>

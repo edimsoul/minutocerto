@@ -11,13 +11,12 @@ import { brl, decorrido, fmtTempo } from '../util';
 import { useAgora } from '../hooks';
 import { montarHistorico } from '../historico';
 import { valorPacote, valorACobrar, TOLERANCIA_MIN } from '../valores';
+import FormasPagamento from '../componentes/FormasPagamento';
+import SeletorPacotes from '../componentes/SeletorPacotes';
 import { rotuloBrinquedo, iconeDe, hexDaCor, ordenar } from './brinquedo';
 
 const STATUS = { livre: 'Livre', rodando: 'Em uso', pausado: 'Pausado', finalizado: 'Aguardando pagamento' };
 const COR_STATUS = { livre: cor.suave, rodando: cor.verde, pausado: cor.ambar, finalizado: cor.vermelho };
-
-const LINHA_1 = [10, 15, 20];
-const LINHA_2 = [25, 30];
 
 const PAD_JANELA = { padding: 20, paddingBottom: 120 };
 
@@ -62,7 +61,7 @@ function CartaoBrinquedo({ v, agora, preco, tabela, brinq, limiteMin, aoIniciar,
           <View style={e.badge}><Text style={e.badgeTxt}>{v.numero}</Text></View>
         </View>
         <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={s.tipo}>{rotuloBrinquedo(v)}</Text>
+          <Text style={[s.tipo, { fontSize: 19 }]}>{rotuloBrinquedo(v)}</Text>
           {!!v.cor && (
             <View style={e.linhaCor}>
               <View style={[e.bolinha, { backgroundColor: hexDaCor(v.cor) }]} />
@@ -104,13 +103,17 @@ function CartaoBrinquedo({ v, agora, preco, tabela, brinq, limiteMin, aoIniciar,
   );
 }
 
-export default function Brinquedos({ brinq, config, onPagamento }) {
+export default function Brinquedos({ brinq, config, onPagamento, acao, aoAtender }) {
   const agora = useAgora();
   const [lendo, setLendo] = useState(false);
+
+  // o leitor abre pelo botão central da barra inferior (acao)
+  const fecharLeitor = () => { setLendo(false); if (acao) aoAtender(); };
   const [digitando, setDigitando] = useState(false);
   const [numero, setNumero] = useState('');
   const [fichaId, setFichaId] = useState(null);
   const [cobrancaId, setCobrancaId] = useState(null);
+  const [formaInicial, setFormaInicial] = useState(null);
 
   const [escolhaId, setEscolhaId] = useState(null);
   const [tempoSel, setTempoSel] = useState(undefined);
@@ -128,8 +131,6 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
   const [modoCobranca, setModoCobranca] = useState({});
   const [decidindoId, setDecidindoId] = useState(null);
 
-  const [outraAberta, setOutraAberta] = useState(false);
-  const [outraTxt, setOutraTxt] = useState('');
   const [pendOutra, setPendOutra] = useState(null);
 
   // Pagamento antecipado
@@ -177,7 +178,7 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
     const lista = pendOutra.ids.map((id) => itens.find((v) => v.id === id)).filter(Boolean);
     if (lista.length !== pendOutra.ids.length) return;
     if (lista.some((v) => v.status !== 'finalizado')) return;
-    const h = montarHistorico(lista, pendOutra.metodo, {}, { rotuloDe: rotuloBrinquedo, preco, tabela, modo: 'veiculos' });
+    const h = montarHistorico(lista, pendOutra.metodo, pendOutra.extra || {}, { rotuloDe: rotuloBrinquedo, preco, tabela, modo: 'veiculos' });
     onPagamento(h);
     brinq.liberar(pendOutra.ids, h);
     pendOutra.ids.forEach((id) => avisados.current.delete(id));
@@ -235,10 +236,10 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
   };
 
   const aoLerQR = (texto) => {
-    setLendo(false);
+    fecharLeitor();
     const v = brinq.buscarPorCodigo(String(texto).trim());
     if (!v) {
-      Alert.alert('Código não cadastrado', 'Este código não está ligado a nenhum brinquedo. Cadastre o brinquedo primeiro: Menu → Cadastro.');
+      Alert.alert('Código não cadastrado', 'Este código não está ligado a nenhum brinquedo. Cadastre o brinquedo primeiro: toque em Valores na barra inferior e depois em Cadastro.');
       return;
     }
     setFichaId(v.id);
@@ -310,7 +311,7 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
     adicionarAoLote(v);
   };
 
-  const encerrarLote = async () => {
+  const encerrarLote = async (forma) => {
     const quitado = totalLote < 0.005; // nada a cobrar: já foi tudo pago antecipado
     const feitos = [];
     for (const v of noLote) {
@@ -321,42 +322,20 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
     setModoCobranca({});
     if (!feitos.length) return;
     if (quitado) setPendOutra({ ids: feitos.map((v) => v.id), metodo: 'Pago antecipado' });
-    else setCobrancaId(feitos[0].id);
+    else if (forma !== 'depois') { setFormaInicial(forma); setCobrancaId(feitos[0].id); }
   };
 
-  const fecharOutra = () => { setOutraAberta(false); setOutraTxt(''); };
-
-  const encerrarOutraForma = async () => {
-    const metodo = outraTxt.trim() || 'Outra forma';
+  const encerrarOutraForma = async (metodo, extra) => {
     const feitos = [];
     for (const v of noLote) {
       const modo = modoCobranca[v.id];
       if (await brinq.finalizar(v, { modoCobranca: modo, preco, tabela, agora })) feitos.push(v);
     }
-    fecharOutra();
     setLote([]);
-    if (feitos.length) setPendOutra({ ids: feitos.map((v) => v.id), metodo });
+    if (feitos.length) setPendOutra({ ids: feitos.map((v) => v.id), metodo, extra });
   };
 
-  const aoCobrar = (v) => setCobrancaId(v.id);
-
-  const criarQuadrado = (sel, setSel) => (min, i) => (
-    <TouchableOpacity
-      key={min}
-      activeOpacity={0.8}
-      style={[e.tempo, i > 0 && { marginLeft: 10 }, sel === min && e.tempoSel]}
-      onPress={() => setSel(min)}>
-      {sel === min && (
-        <MaterialCommunityIcons name="check-circle" size={18} color={cor.azul} style={e.tempoCheck} />
-      )}
-      <Text style={e.tempoNum}>{min}</Text>
-      <Text style={e.tempoUn}>min</Text>
-      <Text style={e.tempoValor}>{brl(valorPacote(min, preco, tabela))}</Text>
-    </TouchableOpacity>
-  );
-
-  const quadradoTempo = criarQuadrado(tempoSel, setTempoSel);
-  const quadradoMais = criarQuadrado(maisSel, setMaisSel);
+  const aoCobrar = (v) => { setFormaInicial(null); setCobrancaId(v.id); };
 
   const decidindo = itens.find((v) => v.id === decidindoId);
 
@@ -365,24 +344,18 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
       <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
         <View style={s.card}>
           <Text style={s.rotulo}>Novo aluguel</Text>
-          <TouchableOpacity
-            style={[s.botaoGrande, { backgroundColor: cor.verde, flexDirection: 'row', justifyContent: 'center', marginTop: 0 }]}
-            onPress={() => setLendo(true)}>
-            <MaterialCommunityIcons name="qrcode-scan" size={26} color={cor.branco} />
-            <Text style={[s.botaoGrandeTxt, { marginLeft: 10 }]}>Ler QR Code ou código de barras</Text>
-          </TouchableOpacity>
           <TouchableOpacity onPress={() => setDigitando(true)}>
             <Text style={s.link}>Digitar o número do brinquedo</Text>
           </TouchableOpacity>
           <Text style={s.ajuda}>
             {itens.length === 0
-              ? 'Nenhum brinquedo cadastrado. Abra o Menu e toque em Cadastro.'
+              ? 'Nenhum brinquedo cadastrado. Toque em Valores na barra inferior e depois em Cadastro.'
               : `${itens.length} cadastrados · ${itens.length - ativos.length} livres · ${ativos.length} em andamento`}
           </Text>
         </View>
 
         {itens.length > 0 && ativos.length === 0 && (
-          <Text style={s.vazio}>Nenhum aluguel em andamento.{'\n'}Leia o código do brinquedo para iniciar.</Text>
+          <Text style={s.vazio}>Nenhum aluguel em andamento.{'\n'}Toque em Ler QR para iniciar.</Text>
         )}
 
         {ativos.map((v) => (
@@ -394,8 +367,8 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
       </ScrollView>
 
       <LeitorQR
-        visivel={lendo} titulo="Aponte para o QR Code ou código de barras do brinquedo"
-        onLido={aoLerQR} onFechar={() => setLendo(false)}
+        visivel={lendo || !!acao} titulo="Aponte para o QR Code ou código de barras do brinquedo"
+        onLido={aoLerQR} onFechar={fecharLeitor}
       />
 
       <LeitorQR
@@ -435,8 +408,7 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
                 </Text>
               )}
 
-              <View style={e.linhaTempos}>{LINHA_1.map(quadradoTempo)}</View>
-              <View style={e.linhaTempos}>{LINHA_2.map(quadradoTempo)}</View>
+              <SeletorPacotes tabela={tabela} preco={preco} valor={tempoSel} onChange={setTempoSel} />
 
               <TouchableOpacity
                 activeOpacity={0.8}
@@ -502,8 +474,7 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
                 </Text>
               )}
 
-              <View style={e.linhaTempos}>{LINHA_1.map(quadradoMais)}</View>
-              <View style={e.linhaTempos}>{LINHA_2.map(quadradoMais)}</View>
+              <SeletorPacotes tabela={tabela} preco={preco} valor={maisSel} onChange={setMaisSel} somando />
 
               {!!maisSel && !!adicionando && (
                 <Text style={[s.sub2, { marginBottom: 10 }]}>
@@ -581,7 +552,7 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
 
       <Modal
         transparent animationType="slide"
-        visible={noLote.length > 0 && !lendoEnc && !digEnc && !decidindo && !outraAberta}
+        visible={noLote.length > 0 && !lendoEnc && !digEnc && !decidindo}
         onRequestClose={() => { setLote([]); setModoCobranca({}); }}>
         <View style={s.fundoModal}>
           <View style={[s.modal, { maxHeight: '94%' }]}>
@@ -627,13 +598,16 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
               <View style={s.acoes}>
                 <Botao txt="Juntar com outro" c={cor.ambar} onPress={() => { leuQRRef.current = false; setLendoEnc(true); }} />
                 {totalLote < 0.005
-                  ? <Botao txt="Encerrar (já pago)" c={cor.verde} onPress={encerrarLote} />
-                  : <Botao txt="Pix / Dinheiro" c={cor.vermelho} onPress={encerrarLote} />}
+                  ? <Botao txt="Encerrar (já pago)" c={cor.verde} onPress={() => encerrarLote()} />
+                  : null}
               </View>
               {totalLote >= 0.005 && (
-                <View style={s.acoes}>
-                  <Botao txt="Outra forma" c={cor.azul} onPress={() => setOutraAberta(true)} />
-                </View>
+                <FormasPagamento
+                  onDinheiro={() => encerrarLote('dinheiro')}
+                  onPix={() => encerrarLote('pix')}
+                  onOutra={encerrarOutraForma}
+                  onDepois={() => encerrarLote('depois')}
+                />
               )}
               <TouchableOpacity onPress={abrirDigitarEnc}>
                 <Text style={s.link}>Juntar digitando o número</Text>
@@ -643,24 +617,6 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
               </TouchableOpacity>
             </ScrollView>
           </View>
-        </View>
-      </Modal>
-
-      <Modal transparent animationType="slide" visible={outraAberta} onRequestClose={fecharOutra}>
-        <View style={s.fundoModal}>
-          <ScrollView style={s.modal} contentContainerStyle={PAD_JANELA} keyboardShouldPersistTaps="handled">
-            <Text style={s.modalTitulo}>Pagar de outra forma</Text>
-            <Text style={[s.sub2, { marginTop: 6 }]}>Total: {brl(totalLote)}</Text>
-            <TextInput
-              style={[s.input, { fontSize: 18, fontWeight: '700', marginTop: 12, color: '#000000' }]}
-              placeholder="Ex.: Cartão, Fiado, Cortesia"
-              value={outraTxt} onChangeText={setOutraTxt} autoFocus
-            />
-            <TouchableOpacity style={[e.botaoSeguir, { marginTop: 14 }]} onPress={encerrarOutraForma}>
-              <Text style={e.botaoSeguirTxt}>Encerrar e registrar pagamento</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={fecharOutra}><Text style={s.link}>Voltar</Text></TouchableOpacity>
-          </ScrollView>
         </View>
       </Modal>
 
@@ -712,6 +668,7 @@ export default function Brinquedos({ brinq, config, onPagamento }) {
           principal={cobrando} itens={itens} preco={preco} tabela={tabela} token={config.token}
           rotuloDe={rotuloBrinquedo}
           onFinalizarOutro={brinq.finalizarOutro}
+          inicio={formaInicial}
           onFechar={() => setCobrancaId(null)}
           onPago={(metodo, lista, extra) => {
             const h = montarHistorico(lista, metodo, extra, { rotuloDe: rotuloBrinquedo, preco, tabela, modo: 'veiculos' });
