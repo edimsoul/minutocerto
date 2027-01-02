@@ -48,6 +48,7 @@ app.use(require('./routes/mp'));
 app.use(require('./routes/webhook')(assinaturaRouter));
 app.use(require('./routes/monitor'));
 
+app.use('/conta', requerApp, requerAparelhoLivre, require('./routes/vinculo')(grupoRouter));
 app.use('/recuperacao', requerApp, limiteIp('rec', 60), require('../recuperacao')(db));
 app.use('/backup', requerApp, limiteIp('bk', 600), require('../backup')(db));
 app.use('/grupo', requerApp, requerAparelho, grupoRouter);

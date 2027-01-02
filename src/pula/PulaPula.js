@@ -144,17 +144,6 @@ export default function PulaPula({ pula, config, onPagamento, acao, aoAtender })
     setAvisos([]);
   };
 
-  const excluir = (v) =>
-    Alert.alert(
-      'Excluir',
-      Number(v.pago) > 0
-        ? `${v.numero} já pagou ${brl(v.pago)} antecipado (fica no relatório, sem devolução automática). Excluir mesmo assim?`
-        : `Excluir ${v.numero} sem cobrar?`,
-      [
-        { text: 'Cancelar' },
-        { text: 'Excluir', style: 'destructive', onPress: () => pula.excluir(v.id) },
-      ]
-    );
 
   const iniciar = () => {
     if (!nome.trim()) {
@@ -328,7 +317,6 @@ export default function PulaPula({ pula, config, onPagamento, acao, aoAtender })
           const temPacote = pacoteMs > 0;
           const esgotado = temPacote && ms >= pacoteMs;
           const restante = Math.max(0, pacoteMs - ms);
-          const valorAoVivo = valorACobrar(v, agora, preco, modoCobranca[v.id], tabela);
           const alerta = esgotado && v.status !== 'finalizado';
           const corBorda = alerta ? cor.vermelho : COR_STATUS[v.status];
           const fundo = alerta ? FUNDO_ESGOTADO : FUNDOS[i % FUNDOS.length];
@@ -336,23 +324,13 @@ export default function PulaPula({ pula, config, onPagamento, acao, aoAtender })
           return (
             <View key={v.id} style={[s.veiculo, { borderLeftColor: corBorda, backgroundColor: fundo }]}>
               <View style={s.veiculoTopo}>
-                <View style={s.numero}>
-                  <MaterialCommunityIcons name={ICONES['Pula-pula']} size={32} color={cor.branco} />
-                </View>
-                <View style={{ flex: 1, marginLeft: 12 }}>
+                <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 33, fontWeight: '900', color: cor.tinta }} numberOfLines={1} adjustsFontSizeToFit>{rotuloPessoa(v)}</Text>
-                  <Text style={[s.status, { color: COR_STATUS[v.status] }]}>{STATUS[v.status]}</Text>
                   <Text style={{ color: cor.suave, fontWeight: '600', marginTop: 2 }}>
-                    {temPacote ? `Pacote de ${v.pacote} min` : 'Livre (por minutos)'}
+                    {temPacote ? `Plano ${v.pacote} minutos` : 'Tempo livre'}
                   </Text>
-                  {v.pago > 0 && (
-                    <Text style={{ color: cor.verde, fontWeight: '800', marginTop: 2 }}>✔ Pago antecipado: {brl(v.pago)}</Text>
-                  )}
                 </View>
-                <View style={{ alignItems: 'flex-end' }}>
-                  <Text style={s.relogio}>{fmtTempo(ms)}</Text>
-                  <Text style={s.valorAoVivo}>{v.pago > 0 ? 'Falta ' : ''}{brl(valorAoVivo)}</Text>
-                </View>
+                <Text style={s.relogio}>{fmtTempo(ms)}</Text>
               </View>
 
               {temPacote && v.status !== 'finalizado' && (
@@ -381,11 +359,6 @@ export default function PulaPula({ pula, config, onPagamento, acao, aoAtender })
                 )}
                 {v.status === 'finalizado' && <Botao txt="Cobrar" c={cor.azul} onPress={() => { setFormaInicial(null); setCobrancaId(v.id); }} />}
               </View>
-              {v.status !== 'finalizado' && (
-                <TouchableOpacity onPress={() => excluir(v)}>
-                  <Text style={{ textAlign: 'center', color: cor.suave, fontWeight: '600', marginTop: 12 }}>Excluir sem cobrar</Text>
-                </TouchableOpacity>
-              )}
             </View>
           );
         })}

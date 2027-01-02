@@ -52,49 +52,24 @@ function CartaoBrinquedo({ v, agora, preco, tabela, brinq, limiteMin, aoIniciar,
   const temLimite = !!limiteMin && v.status !== 'livre';
   const restante = temLimite ? limiteMin * 60000 - ms : 0;
   const esgotado = temLimite && restante <= 0;
-  const emAndamento = v.status === 'rodando' || v.status === 'pausado';
   return (
     <View style={[s.veiculo, { borderLeftColor: COR_STATUS[v.status] }]}>
       <View style={s.veiculoTopo}>
-        <View style={s.numero}>
-          <MaterialCommunityIcons name={iconeDe(v)} size={32} color={cor.branco} />
-          <View style={e.badge}><Text style={e.badgeTxt}>{v.numero}</Text></View>
-        </View>
-        <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={[s.tipo, { fontSize: 19 }]}>{rotuloBrinquedo(v)}</Text>
-          {!!v.cor && (
-            <View style={e.linhaCor}>
-              <View style={[e.bolinha, { backgroundColor: hexDaCor(v.cor) }]} />
-              <Text style={s.sub2}>{v.cor}</Text>
-            </View>
-          )}
-          <Text style={[s.status, { color: COR_STATUS[v.status] }]}>{STATUS[v.status]}</Text>
-          {v.pago > 0 && (
-            <Text style={[e.restante, { color: cor.verde }]}>✔ Pago antecipado: {brl(v.pago)}</Text>
-          )}
-          {temLimite && v.status !== 'finalizado' && (
-            <Text style={[e.restante, { color: esgotado ? cor.vermelho : cor.tinta }]}>
-              {esgotado
-                ? `Tempo esgotado (+${fmtTempo(-restante)})`
-                : `Restam ${fmtTempo(restante)} de ${limiteMin} min`}
+        <View style={{ flex: 1 }}>
+          <Text style={[s.tipo, { fontSize: 22 }]}>{rotuloBrinquedo(v)}</Text>
+          {v.status !== 'livre' && (
+            <Text style={[e.restante, { color: cor.suave }]}>
+              {limiteMin ? `Plano ${limiteMin} minutos` : 'Tempo livre'}
             </Text>
           )}
-          {!limiteMin && emAndamento && (
-            <View style={e.linhaLivre}>
-              <MaterialCommunityIcons name="infinity" size={16} color={cor.suave} />
-              <Text style={[e.restante, { color: cor.suave, marginTop: 0, marginLeft: 4 }]}>Tempo livre</Text>
-            </View>
-          )}
         </View>
-        {v.status !== 'livre' && (
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={s.relogio}>{fmtTempo(ms)}</Text>
-            <Text style={s.valorAoVivo}>
-              {v.pago > 0 ? 'Falta ' : ''}{brl(valorACobrar(v, agora, preco, undefined, tabela))}
-            </Text>
-          </View>
-        )}
+        {v.status !== 'livre' && <Text style={s.relogio}>{fmtTempo(ms)}</Text>}
       </View>
+      {temLimite && v.status !== 'finalizado' && (
+        <Text style={{ textAlign: 'center', fontWeight: '800', marginTop: 10, color: esgotado ? cor.vermelho : cor.suave }}>
+          {esgotado ? 'TEMPO ESGOTADO' : `Faltam ${fmtTempo(restante)}`}
+        </Text>
+      )}
       <AcoesBrinquedo
         v={v} brinq={brinq} aoIniciar={aoIniciar} aoEncerrar={aoEncerrar}
         aoCobrar={aoCobrar} aoMaisTempo={aoMaisTempo} depois={depois}

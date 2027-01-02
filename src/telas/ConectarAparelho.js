@@ -6,7 +6,7 @@ import {
 import qrcode from 'qrcode-generator';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cor } from '../tema';
-import { gerarCodigo, entrarComCodigo, sairDoGrupo, estadoGrupo } from '../grupo';
+import { gerarCodigo, entrarComCodigo, sairDoGrupo, estadoGrupo, removerOutrosAparelhos } from '../grupo';
 
 let Camera = null;
 try { Camera = require('expo-camera'); } catch (e) { Camera = null; }
@@ -98,10 +98,11 @@ function Leitor({ aoLer }) {
   );
 }
 
-export default function ConectarAparelho({ aoEntrar }) {
+export default function ConectarAparelho({ aoEntrar, aoSair, somenteEntrar }) {
   const [carregando, setCarregando] = useState(true);
   const [conectado, setConectado] = useState(false);
   const [aparelhos, setAparelhos] = useState(0);
+  const [principal, setPrincipal] = useState(false);
   const [codigo, setCodigo] = useState(null);
   const [restante, setRestante] = useState(0);
   const [modo, setModo] = useState('digitar');
@@ -119,6 +120,7 @@ export default function ConectarAparelho({ aoEntrar }) {
     if (r.ok) {
       setConectado(!!r.conectado);
       setAparelhos(r.aparelhos || 0);
+      setPrincipal(!!r.principal);
       if (r.conectado && (r.aparelhos || 0) > 1) setCodigo(null);
     } else if (r.offline) {
       setErro(r.erro);
@@ -196,6 +198,22 @@ export default function ConectarAparelho({ aoEntrar }) {
           setOcupado(false);
           if (!r.ok) return setErro(r.erro);
           setConectado(false); setAparelhos(0); setCodigo(null);
+          aoSair?.();
+        },
+      },
+    ]);
+
+  const remover = () =>
+    Alert.alert('Remover o outro aparelho', 'Ele deixará de sincronizar e a vaga ficará livre.', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Remover', style: 'destructive',
+        onPress: async () => {
+          setOcupado(true);
+          const r = await removerOutrosAparelhos();
+          setOcupado(false);
+          if (!r.ok) return setErro(r.erro);
+          atualizar();
         },
       },
     ]);
@@ -222,6 +240,7 @@ export default function ConectarAparelho({ aoEntrar }) {
 
       {!pareado && (
         <>
+          {!somenteEntrar && (<>
           <Text style={st.titulo}>Aparelho principal</Text>
           <Text style={st.texto}>Mostre o código ou o QR neste aparelho e use o outro para conectar.</Text>
 
@@ -239,6 +258,7 @@ export default function ConectarAparelho({ aoEntrar }) {
           </TouchableOpacity>
 
           <View style={st.linha} />
+          </>)}
 
           <Text style={st.titulo}>Segundo aparelho</Text>
           <View style={st.abas}>
@@ -281,6 +301,11 @@ export default function ConectarAparelho({ aoEntrar }) {
         </>
       )}
 
+      {pareado && principal && (
+        <TouchableOpacity style={st.sair} onPress={remover} disabled={ocupado}>
+          <Text style={st.sairTxt}>Remover o outro aparelho</Text>
+        </TouchableOpacity>
+      )}
       {conectado && (
         <TouchableOpacity style={st.sair} onPress={desconectar} disabled={ocupado}>
           <Text style={st.sairTxt}>Desconectar este aparelho</Text>

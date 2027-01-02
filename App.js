@@ -15,7 +15,7 @@ import { useSincronizacao, registrarAcesso } from './src/sincronizacao';
 import { backupSeNecessario, temToken, apagarContaBackup } from './src/backup';
 import { excluirMeusDados, planoMP, presenca } from './src/nuvem';
 import { lerEmailCadastrado } from './src/recuperacao';
-import { useGrupo, sairDoGrupo, estadoGrupo, sincronizarAgora } from './src/grupo';
+import { useGrupo, estadoGrupo, sincronizarAgora } from './src/grupo';
 import { useLembreteAluguel, carregarConfigAlarme, CONFIG_PADRAO as ALARME_PADRAO } from './src/telas/Lembretealugue';
 
 import { useBrinquedos } from './src/brinquedos/useBrinquedos';
@@ -36,6 +36,8 @@ import Acesso from './src/telas/Acesso';
 import Feedback from './src/telas/Feedback';
 import BackupTela from './src/telas/Backuptela';
 import ConectarAparelho from './src/telas/ConectarAparelho';
+import PrecisaParear from './src/telas/PrecisaParear';
+import * as SecureStore from 'expo-secure-store';
 import Assinatura from './src/telas/Assinatura';
 import Bloqueio from './src/telas/Bloqueio';
 import Privacidade from './src/telas/Privacidade';
@@ -119,7 +121,7 @@ function Principal() {
 
   useSincronizacao(
     { config, historico: historico.lista, brinquedos: brinq.itens, pula },
-    logado && configPronta,
+    logado && configPronta && !config.precisaParear,
     VERSAO,
   );
 
@@ -253,9 +255,13 @@ function Principal() {
     return () => clearInterval(timer);
   }, [logado]);
 
+  // o segundo aparelho só usa o app enquanto estiver pareado
+  const perdeuPar = () => setConfig((c) => (c.secundario ? { ...c, precisaParear: true } : c));
+
   useGrupo(logado && configPronta, ({ desconectado, itens, eventos }) => {
     if (desconectado) {
       Alert.alert('Desconectado', 'Este aparelho não está mais conectado ao outro.');
+      perdeuPar();
       return;
     }
     brinq.reconciliar(itens);
@@ -268,22 +274,22 @@ function Principal() {
   const importarDoPrincipal = async () => {
     const r = await estadoGrupo(true);
     const d = r.dados;
+    // libera a tela de pareamento, se este for o segundo aparelho
+    setConfig((c) => ({ ...c, precisaParear: false }));
     if (d) {
       if (Array.isArray(d.brinquedos)) brinq.importar(d.brinquedos);
-      setConfig({
-        ...config,
+      setConfig((c) => ({
+        ...c,
         precoMinuto: d.config?.precoMinuto ?? config.precoMinuto,
         precoPula: d.config?.precoPula ?? config.precoPula,
         precosBrinquedo: d.config?.precosBrinquedo ?? config.precosBrinquedo,
         precosPacote: d.config?.precosPacote ?? config.precosPacote,
-      });
+      }));
     }
     sincronizarAgora();
   };
 
   const sair = async () => {
-    const r = await sairDoGrupo();
-    if (!r.ok) return Alert.alert('Sem conexão', r.erro);
     registrarAcesso('logout', config.usuario, VERSAO);
     setTela('inicio'); setLogado(false);
   };
@@ -316,6 +322,14 @@ function Principal() {
     await limparLocal();
     setTela('inicio'); setLogado(false);
     return { ok: true };
+  };
+
+  // não apaga a identidade do aparelho: só o acesso criado com o e-mail repetido
+  const trocarEmail = async () => {
+    for (const k of ['mc_cred', 'mc_email']) {
+      try { await SecureStore.deleteItemAsync(k); } catch (e) {}
+    }
+    setConfig(CONFIG_PADRAO); setTela('inicio'); setLogado(false);
   };
 
   const aviso = <AvisoBaixando visivel={baixando} />;
@@ -357,6 +371,20 @@ function Principal() {
         />
         {aviso}
       </>
+    );
+  }
+
+  if (config.precisaParear) {
+    return (
+      <PrecisaParear
+        email={config.email}
+        aoParear={importarDoPrincipal}
+        aoTransferir={() => {
+          setConfig((c) => ({ ...c, precisaParear: false, secundario: false }));
+          checarBloqueio();
+        }}
+        aoTrocarEmail={trocarEmail}
+      />
     );
   }
 
@@ -426,7 +454,7 @@ function Principal() {
         {tela === 'mp' && <MercadoPago config={config} setConfig={setConfig} />}
         {tela === 'acesso' && <Acesso config={config} setConfig={setConfig} />}
         {tela === 'backup' && <BackupTela />}
-        {tela === 'conectar' && <ConectarAparelho aoEntrar={importarDoPrincipal} />}
+        {tela === 'conectar' && <ConectarAparelho aoEntrar={importarDoPrincipal} aoSair={perdeuPar} />}
         {tela === 'feedback' && <Feedback />}
         {tela === 'privacidade' && <Privacidade onApagar={apagarMeusDados} />}
         {tela === 'assinatura' && <Assinatura aoLiberado={checarBloqueio} />}

@@ -10,6 +10,7 @@ import { hashSenha, gravarCred } from '../armazenamento';
 import CampoSenha from '../componentes/CampoSenha';
 import { digitalDisponivel, digitalAtiva, definirDigital, pedirDigital } from '../biometria';
 import { pedirCodigo, confirmarCodigo, lerEmailCadastrado, mascarar, salvarEmailCadastrado } from '../recuperacao';
+import { vincularConta } from '../conta';
 import { registrarAcesso } from '../sincronizacao';
 import { URL_PRIVACIDADE, URL_TERMOS, VERSAO_TERMOS } from '../nuvem';
 import { s } from '../estilos';
@@ -189,6 +190,9 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
     const em = normalizar(emailNovo);
     const r = await confirmarCodigo(em, codigo.trim());
     if (!r.ok) { setCarreg(false); return setMsg(r.erro); }
+    const v = await vincularConta(r.token);
+    const emUso = v.codigo === 'email_em_uso';
+    if (!v.ok && !emUso) { setCarreg(false); return setMsg(`${v.erro} Toque em "Reenviar código".`); }
     try {
       const salt = Crypto.randomUUID();
       const senhaHash = await hashSenha(senha, salt);
@@ -198,6 +202,7 @@ export default function Login({ config, setConfig, onEntrar, onResetar }) {
       setConfig({
         ...config, usuario: usuario.trim(), email: em, salt, senhaHash,
         aceite: { versao: VERSAO_TERMOS, em: Date.now() },
+        precisaParear: emUso, secundario: emUso || v.papel === 'pareado',
       });
       registrarAcesso('aceite_termos', usuario.trim(), VERSAO);
       setCarreg(false);

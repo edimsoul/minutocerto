@@ -1,6 +1,7 @@
 // Backup na nuvem ligado ao e-mail verificado.
 // Autorização: "Authorization: Bearer <token>", token entregue por /recuperacao/codigo/confirmar.
 const express = require('express');
+const { lerConta, aparelhoDe, papel, MSG_EM_USO } = require('./src/vinculo');
 const crypto = require('crypto');
 
 const MAX_VERSOES = 7;
@@ -45,6 +46,18 @@ module.exports = (db) => {
       if (!r.data || new Date(r.data.expira_em) < new Date()) return sessaoInvalida(res);
       req.email = r.data.email;
       req.tokenHash = hash;
+
+      // e-mail já vinculado: só o principal ou o pareado acessam; apagar, só o principal
+      const conta = await lerConta(req.email);
+      if (conta && !(req.method === 'DELETE' && req.path === '/sessao')) {
+        const p = await papel(conta, await aparelhoDe(req));
+        if (!p || (req.method === 'DELETE' && p !== 'principal')) {
+          return res.status(409).json({
+            ok: false, codigo: 'email_em_uso',
+            erro: p ? 'Só o aparelho principal pode apagar o backup.' : MSG_EM_USO,
+          });
+        }
+      }
       next();
     } catch (e) {
       console.error('[backup] auth:', e.message);
@@ -170,7 +183,7 @@ module.exports = (db) => {
     try {
       const email = req.email;
       const u = await db.from('emails_recuperacao').select('auth_user_id').eq('email', email).maybeSingle();
-      for (const tabela of ['backups', 'sessoes_backup', 'emails_recuperacao']) {
+      for (const tabela of ['backups', 'sessoes_backup', 'emails_recuperacao', 'contas']) {
         const r = await db.from(tabela).delete().eq('email', email);
         if (r.error) throw new Error(r.error.message);
       }

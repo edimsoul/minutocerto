@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CHAVES, lerJSON, salvarJSON, sec, prontoMigracao, mascararPessoas } from './armazenamento';
 import { VERSAO } from './tema';
-import { SERVIDOR as BASE, APP_KEY } from './nuvem';
+import { SERVIDOR as BASE, APP_KEY, cabecalhos } from './nuvem';
 
 const CHAVE_TOKEN = 'mc_token'; // já é apagada pelo apagarTudo()
 const UM_DIA = 24 * 3600 * 1000;
@@ -25,10 +25,12 @@ async function chamar(metodo, caminho, corpo, token) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 60000); // 60s: o Render pode demorar para acordar
   try {
+    let aparelho = {};
+    try { aparelho = await cabecalhos(); } catch (e) {}
     const r = await fetch(BASE + caminho, {
       method: metodo,
       signal: ctrl.signal,
-      headers: { 'Content-Type': 'application/json', 'x-app-key': APP_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: { ...aparelho, 'Content-Type': 'application/json', 'x-app-key': APP_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: corpo ? JSON.stringify(corpo) : undefined,
     });
     const j = await r.json().catch(() => ({}));
@@ -139,6 +141,10 @@ export async function baixarUltimo() {
 
 export async function restaurar(dados) {
   const d = sanear(dados);
+  // o papel deste aparelho (pareado ou não) nunca vem do backup
+  const { precisaParear, secundario } = await lerJSON(CHAVES.config, {});
+  delete d.config.precisaParear; delete d.config.secundario;
+  Object.assign(d.config, { precisaParear: !!precisaParear, secundario: !!secundario });
   const pares = [
     [CHAVES.brinquedos, d.brinquedos],
     [CHAVES.pula, d.pula],

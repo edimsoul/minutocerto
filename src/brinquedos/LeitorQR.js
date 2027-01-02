@@ -4,6 +4,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { s } from '../estilos';
 import { cor } from '../tema';
+import { margemInferior } from '../Seguro';
 
 // Formatos aceitos: QR Code + os códigos de barras mais comuns.
 const FORMATOS = [
@@ -25,9 +26,6 @@ function normalizarFormato(tipo) {
   return t;
 }
 
-// Tela cheia com a câmera lendo QR Code ou código de barras.
-// Chama onLido(texto, formato) uma única vez por leitura.
-// Telas antigas que usam só onLido(texto) continuam funcionando.
 export default function LeitorQR({ visivel, titulo, onLido, onFechar }) {
   const [perm, pedir] = useCameraPermissions();
   const [lanterna, setLanterna] = useState(false);
@@ -79,7 +77,7 @@ export default function LeitorQR({ visivel, titulo, onLido, onFechar }) {
         <View style={e.topo}>
           <Text style={e.titulo}>{titulo || 'Aponte para o QR Code ou código de barras'}</Text>
         </View>
-        <View style={e.rodape}>
+        <View style={[e.rodape, { paddingBottom: margemInferior() + 24 }]}>
           {perm && perm.granted && (
             <TouchableOpacity style={e.btnRedondo} onPress={() => setLanterna((v) => !v)}>
               <MaterialCommunityIcons name={lanterna ? 'flashlight-off' : 'flashlight'} size={26} color={cor.branco} />
@@ -105,7 +103,7 @@ const e = StyleSheet.create({
   },
   rodape: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14,
-    padding: 20, paddingBottom: 32, backgroundColor: 'rgba(0,0,0,0.55)',
+    padding: 20, backgroundColor: 'rgba(0,0,0,0.55)',
   },
   btnRedondo: { width: 54, height: 54, borderRadius: 27, backgroundColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
   btnFechar: { flex: 1, paddingVertical: 16, borderRadius: 14, backgroundColor: cor.branco, alignItems: 'center' },

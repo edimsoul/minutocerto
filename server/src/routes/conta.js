@@ -119,6 +119,7 @@ module.exports = (grupoRouter) => {
     exige(await db.from('sincronizacoes').delete().eq('device_id', id));
     exige(await db.from('mp_contas').delete().eq('device_id', id));
     exige(await db.from('acessos').update({ usuario: null }).eq('device_id', id));
+    exige(await db.from('contas').delete().eq('principal_device', id));
     exige(await db.from('aparelhos').delete().eq('device_id', id));
     cacheAp.delete(id);
     ultimoHash.delete(id);

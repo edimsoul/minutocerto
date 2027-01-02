@@ -179,7 +179,7 @@ module.exports = (db) => {
       }
     }
     res.json({
-      ok: true, conectado: true, agora: Date.now(), aparelhos: n.count || 0,
+      ok: true, conectado: true, agora: Date.now(), aparelhos: n.count || 0, principal: g.dono_device === dev,
       itens: await lerItens(g.grupo_id), ultimo: await ultimoEvento(g.grupo_id), dados,
     });
   }));

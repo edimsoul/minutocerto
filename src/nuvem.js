@@ -7,7 +7,7 @@
 
   export const URL_PRIVACIDADE = `${SERVIDOR}/privacidade`;
   export const URL_TERMOS = `${SERVIDOR}/termos`;
-  export const VERSAO_TERMOS = '2026-10-21';
+  export const VERSAO_TERMOS = '2027-01-01';
 
   const ROTA_CONECTAR = '/mp/conectar';
   const ROTA_DESCONECTAR = '/mp/desconectar';
